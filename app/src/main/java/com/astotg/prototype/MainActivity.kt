@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private val accent = Color.rgb(49, 190, 164)
     private val muted = Color.rgb(165, 180, 200)
     private var receiverRegistered = false
+    private val clientApkPickerCode = 4102
     private lateinit var techNameInput: EditText
     private lateinit var customerDeviceInput: EditText
     private lateinit var issueInput: EditText
@@ -97,6 +98,20 @@ class MainActivity : Activity() {
         val logCard = card()
         logText = TextView(this).apply { textSize = 12f; setTextColor(muted); typeface = Typeface.MONOSPACE; text = "Belum ada log." }
         logCard.addView(logText); root.addView(logCard, marginParams(10))
+
+
+        root.addView(sectionTitle("CLIENT APP • PEMASANGAN & PELEPASAN"), marginParams(24))
+        val clientCard = card()
+        clientCard.addView(label("Pilih file APK AST Client yang sudah dibuat, lalu bagikan ke HP pelanggan melalui metode transfer yang tersedia (misalnya Bluetooth, Quick Share, atau media transfer). Instalasi tetap harus disetujui pelanggan pada HP-nya. Kabel OTG saja tidak menjamin pemasangan APK langsung ke perangkat lain."))
+        clientCard.addView(actionButton("PILIH APK AST CLIENT & KIRIM", accent, bg) {
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/vnd.android.package-archive"
+            }
+            startActivityForResult(pick, clientApkPickerCode)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
+        clientCard.addView(label("Untuk melepas AST Client, pelanggan membuka aplikasi Client lalu menekan tombol HAPUS AST CLIENT dan menyetujui konfirmasi Android. Teknisi tidak dapat menghapus aplikasi diam-diam dari jarak jauh."))
+        root.addView(clientCard, marginParams(10))
 
         root.addView(sectionTitle("FOLDER DATA TEKNISI • OFFLINE"), marginParams(24))
         val dataCard = card()
@@ -326,6 +341,26 @@ class MainActivity : Activity() {
     private fun actionButton(value: String, color: Int, textColor: Int, action: () -> Unit) = Button(this).apply { text = value; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(textColor); setBackgroundColor(color); isAllCaps = false; setOnClickListener { action() } }
     private fun marginParams(top: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = top }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    @Deprecated("Deprecated in Android API")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == clientApkPickerCode && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            try {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/vnd.android.package-archive"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send, "Kirim AST Client ke HP pelanggan"))
+                addLog("APK Client dipilih untuk dibagikan. Tunggu persetujuan dan instalasi di HP pelanggan.")
+            } catch (e: Exception) {
+                Toast.makeText(this, "Tidak dapat membagikan APK: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     override fun onResume() { super.onResume(); if (::usbManager.isInitialized && ::deviceContainer.isInitialized) renderDevices() }
     override fun onDestroy() { if (receiverRegistered) try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}; super.onDestroy() }
 }
