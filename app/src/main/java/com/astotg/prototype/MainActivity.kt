@@ -10,6 +10,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import android.graphics.Color
 import android.graphics.Typeface
 
@@ -26,6 +29,15 @@ class MainActivity : Activity() {
     private val accent = Color.rgb(49, 190, 164)
     private val muted = Color.rgb(165, 180, 200)
     private var receiverRegistered = false
+    private lateinit var techNameInput: EditText
+    private lateinit var customerDeviceInput: EditText
+    private lateinit var issueInput: EditText
+    private lateinit var actionInput: EditText
+    private lateinit var notesInput: EditText
+    private lateinit var savedReportsContainer: LinearLayout
+    private val reportFile: File by lazy {
+        File(File(getExternalFilesDir(null) ?: filesDir, "AST-OTG-Data").apply { mkdirs() }, "diagnosis.json")
+    }
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -85,6 +97,30 @@ class MainActivity : Activity() {
         val logCard = card()
         logText = TextView(this).apply { textSize = 12f; setTextColor(muted); typeface = Typeface.MONOSPACE; text = "Belum ada log." }
         logCard.addView(logText); root.addView(logCard, marginParams(10))
+
+        root.addView(sectionTitle("FOLDER DATA TEKNISI • OFFLINE"), marginParams(24))
+        val dataCard = card()
+        dataCard.addView(label("Laporan disimpan di folder aplikasi: Android/data/com.astotg.prototype/files/AST-OTG-Data/diagnosis.json. Data tetap tersimpan di HP ini dan tidak dikirim ke server."))
+        techNameInput = editField("Nama teknisi")
+        customerDeviceInput = editField("Jenis / model perangkat")
+        issueInput = editField("Keluhan atau kerusakan")
+        actionInput = editField("Pemeriksaan / tindakan servis")
+        notesInput = editField("Catatan tambahan (opsional)")
+        listOf(techNameInput, customerDeviceInput, issueInput, actionInput, notesInput).forEach { field ->
+            dataCard.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
+        }
+        dataCard.addView(actionButton("SIMPAN LAPORAN KE FOLDER", accent, bg) { saveTechnicianReport() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
+        dataCard.addView(actionButton("EKSPOR / BAGIKAN CADANGAN DATA", panel, Color.WHITE) { exportTechnicianData() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
+        dataCard.addView(TextView(this).apply {
+            text = "RIWAYAT LAPORAN TERSIMPAN"
+            textSize = 11f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(18), 0, dp(8))
+        })
+        savedReportsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dataCard.addView(savedReportsContainer)
+        root.addView(dataCard, marginParams(10))
         root.addView(TextView(this).apply {
             text = "HAPUS LOG"; textSize = 12f; setTextColor(accent); gravity = Gravity.END; setPadding(0, dp(14), 0, dp(12))
             setOnClickListener { logLines.clear(); refreshLog(); addLog("Log dibersihkan.") }
@@ -198,6 +234,91 @@ class MainActivity : Activity() {
         if (::logText.isInitialized) refreshLog()
     }
     private fun refreshLog() { logText.text = logLines.joinToString("\n").ifEmpty { "Belum ada log." } }
+
+    private fun editField(hintText: String): EditText = EditText(this).apply {
+        hint = hintText
+        textSize = 13f
+        setTextColor(Color.WHITE)
+        setHintTextColor(muted)
+        setSingleLine(hintText != "Catatan tambahan (opsional)")
+        setPadding(dp(10), 0, dp(10), 0)
+        setBackgroundColor(Color.rgb(34, 46, 66))
+    }
+
+    private fun readReports(): JSONArray = try {
+        if (!reportFile.exists()) JSONArray() else JSONArray(reportFile.readText())
+    } catch (_: Exception) { JSONArray() }
+
+    private fun saveTechnicianReport() {
+        val technician = techNameInput.text.toString().trim()
+        val device = customerDeviceInput.text.toString().trim()
+        val issue = issueInput.text.toString().trim()
+        val action = actionInput.text.toString().trim()
+        val notes = notesInput.text.toString().trim()
+        if (technician.isEmpty() || device.isEmpty() || issue.isEmpty()) {
+            Toast.makeText(this, "Isi nama teknisi, perangkat, dan keluhan terlebih dahulu.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            reportFile.parentFile?.mkdirs()
+            val reports = readReports()
+            reports.put(JSONObject().apply {
+                put("id", System.currentTimeMillis().toString())
+                put("date", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date()))
+                put("technician", technician); put("device", device); put("issue", issue)
+                put("action", action); put("notes", notes)
+            })
+            reportFile.writeText(reports.toString(2))
+            issueInput.text.clear(); actionInput.text.clear(); notesInput.text.clear()
+            refreshSavedReports()
+            addLog("Laporan servis disimpan ke folder data lokal.")
+            Toast.makeText(this, "Laporan berhasil disimpan di HP ini.", Toast.LENGTH_LONG).show()
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal menyimpan: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun refreshSavedReports() {
+        if (!::savedReportsContainer.isInitialized) return
+        savedReportsContainer.removeAllViews()
+        val reports = readReports()
+        if (reports.length() == 0) {
+            savedReportsContainer.addView(label("Belum ada laporan tersimpan.")); return
+        }
+        for (i in reports.length() - 1 downTo 0) {
+            val item = reports.optJSONObject(i) ?: continue
+            val reportCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(10), dp(10), dp(10))
+                setBackgroundColor(Color.rgb(34, 46, 66))
+            }
+            reportCard.addView(TextView(this).apply {
+                text = "${item.optString("device")} • ${item.optString("date")}"
+                textSize = 12f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
+            })
+            reportCard.addView(label("Teknisi: ${item.optString("technician")}"))
+            reportCard.addView(label("Keluhan: ${item.optString("issue")}"))
+            if (item.optString("action").isNotBlank()) reportCard.addView(label("Tindakan: ${item.optString("action")}"))
+            if (item.optString("notes").isNotBlank()) reportCard.addView(label("Catatan: ${item.optString("notes")}"))
+            savedReportsContainer.addView(reportCard, marginParams(6))
+        }
+    }
+
+    private fun exportTechnicianData() {
+        try {
+            val backup = JSONObject().apply {
+                put("app", "AST OTG System PRO"); put("formatVersion", 1)
+                put("exportedAt", System.currentTimeMillis()); put("reports", readReports())
+            }
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"; putExtra(Intent.EXTRA_SUBJECT, "Cadangan Data Teknisi AST OTG")
+                putExtra(Intent.EXTRA_TEXT, backup.toString(2))
+            }
+            startActivity(Intent.createChooser(send, "Ekspor cadangan data teknisi"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Gagal mengekspor: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun card() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(15), dp(16), dp(15)); setBackgroundColor(panel) }
     private fun label(value: String) = TextView(this).apply { text = value; textSize = 12f; setTextColor(muted) }
     private fun sectionTitle(value: String) = TextView(this).apply { text = value; textSize = 12f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD; letterSpacing = .08f }
