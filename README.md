@@ -14,7 +14,7 @@ Buka tab **Actions**, pilih build terbaru, lalu unduh artifact **AST-OTG-System-
 - Permintaan izin USB Android melalui dialog sistem.
 - Log diagnostik dan laporan servis.
 - Penyimpanan laporan teknisi secara lokal/offline.
-- Pemilih APK AST Client dan berbagi file melalui Android Sharesheet.
+- Universal App Transfer: memilih satu atau banyak file APK, XAPK, dan APKS dari penyimpanan teknisi lalu membagikannya melalui Android Sharesheet. File yang dipilih difilter berdasarkan ekstensi.
 - Modul iPhone berupa deteksi dasar antarmuka USB Apple dan panduan pemulihan resmi.
 
 ## Fitur AST Client (pelanggan)
@@ -26,8 +26,8 @@ Buka tab **Actions**, pilih build terbaru, lalu unduh artifact **AST-OTG-System-
 ## Cara pemasangan
 1. Unduh kedua APK dari artifact GitHub Actions.
 2. Pasang `app-debug.apk` pada HP teknisi.
-3. Kirim `client-debug.apk` ke HP pelanggan melalui metode transfer yang didukung, misalnya Quick Share, Bluetooth, atau media transfer.
-4. Pelanggan membuka APK dan menyetujui pemasangan pada perangkatnya. Android mungkin meminta izin memasang aplikasi dari sumber tersebut.
+3. Untuk mengirim aplikasi apa pun, buka bagian **UNIVERSAL APP TRANSFER**, pilih satu atau beberapa file `.apk`, `.xapk`, atau `.apks`, lalu pilih metode transfer yang tersedia, misalnya Quick Share atau Bluetooth.
+4. Pelanggan membuka file APK dan menyetujui pemasangan pada perangkatnya. Android mungkin meminta izin memasang aplikasi dari sumber tersebut. XAPK/APKS saat ini hanya ditransfer sebagai arsip dan memerlukan installer yang kompatibel; AST belum mengekstrak atau memasangnya otomatis.
 5. Setelah dipasang, pelanggan membuka AST Client dan memilih **BUAT LAPORAN DIAGNOSTIK** untuk membagikan informasi dasar kepada teknisi.
 
 **Catatan OTG:** tombol kirim APK menggunakan Android Sharesheet. Ini tidak menjamin pemasangan langsung melalui kabel OTG. Android standar tidak mengizinkan aplikasi teknisi memasang atau menghapus aplikasi di HP lain secara diam-diam melalui USB. Untuk transfer kabel, dukungan MTP bergantung pada perangkat dan aplikasi sistem yang tersedia.
