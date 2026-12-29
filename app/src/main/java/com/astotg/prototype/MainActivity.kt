@@ -1,0 +1,175 @@
+package com.astotg.prototype
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.*
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.*
+import android.graphics.Color
+import android.graphics.Typeface
+
+class MainActivity : Activity() {
+    private lateinit var usbManager: UsbManager
+    private lateinit var statusText: TextView
+    private lateinit var countText: TextView
+    private lateinit var deviceContainer: LinearLayout
+    private lateinit var logText: TextView
+    private val logLines = mutableListOf<String>()
+    private val permissionAction = "com.astotg.prototype.USB_PERMISSION"
+    private val bg = Color.rgb(12, 18, 31)
+    private val panel = Color.rgb(23, 33, 51)
+    private val accent = Color.rgb(49, 190, 164)
+    private val muted = Color.rgb(165, 180, 200)
+    private var receiverRegistered = false
+
+    private val usbReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                permissionAction -> {
+                    val device = usbDeviceFrom(intent)
+                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                    if (device != null && granted) {
+                        addLog("Izin USB diberikan untuk ${device.deviceName}")
+                        renderDevices()
+                    } else addLog("Izin USB tidak diberikan atau perangkat terputus.")
+                }
+                UsbManager.ACTION_USB_DEVICE_ATTACHED -> { addLog("Perangkat USB tersambung."); renderDevices() }
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> { addLog("Perangkat USB dilepas."); renderDevices() }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun usbDeviceFrom(intent: Intent): UsbDevice? =
+        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+        else intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        buildUi()
+        registerUsbReceiver()
+        addLog("AST OTG siap. Sambungkan perangkat melalui kabel/adapter OTG.")
+        renderDevices()
+    }
+
+    private fun buildUi() {
+        val scroll = ScrollView(this).apply { setBackgroundColor(bg) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(28)) }
+        scroll.addView(root)
+        root.addView(TextView(this).apply { text = "AST  /  OTG SYSTEM"; textSize = 12f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD; letterSpacing = .12f })
+        root.addView(TextView(this).apply { text = "USB Device\nDiagnostics"; textSize = 30f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(8), 0, dp(5)) })
+        root.addView(label("Deteksi perangkat • Informasi USB • Log servis"))
+
+        val statusCard = card()
+        statusText = TextView(this).apply { text = "STATUS  •  MENUNGGU PEMINDAIAN"; textSize = 13f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD }
+        countText = TextView(this).apply { text = "0 perangkat ditemukan"; textSize = 22f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(8), 0, 0) }
+        statusCard.addView(statusText); statusCard.addView(countText)
+        root.addView(statusCard, marginParams(18))
+
+        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        buttons.addView(actionButton("SCAN USB", accent, bg) { scanDevices() }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+        buttons.addView(actionButton("BAGIKAN LOG", panel, Color.WHITE) { shareLog() }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
+        root.addView(buttons, marginParams(12))
+        root.addView(sectionTitle("PERANGKAT TERDETEKSI"), marginParams(24))
+        deviceContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(deviceContainer, marginParams(10))
+        root.addView(sectionTitle("DIAGNOSTIC LOG"), marginParams(24))
+        val logCard = card()
+        logText = TextView(this).apply { textSize = 12f; setTextColor(muted); typeface = Typeface.MONOSPACE; text = "Belum ada log." }
+        logCard.addView(logText); root.addView(logCard, marginParams(10))
+        root.addView(TextView(this).apply {
+            text = "HAPUS LOG"; textSize = 12f; setTextColor(accent); gravity = Gravity.END; setPadding(0, dp(14), 0, dp(12))
+            setOnClickListener { logLines.clear(); refreshLog(); addLog("Log dibersihkan.") }
+        })
+        root.addView(label("Catatan: aplikasi ini hanya mendeteksi USB dan meminta izin akses. ADB/Fastboot, Recovery, DFU, flashing, dan restore belum tersedia. Tidak ada fitur bypass kunci atau akun."), marginParams(8))
+        setContentView(scroll)
+    }
+
+    private fun renderDevices() {
+        deviceContainer.removeAllViews()
+        val devices = usbManager.deviceList.values.toList()
+        countText.text = "${devices.size} perangkat ditemukan"
+        statusText.text = if (devices.isEmpty()) "STATUS  •  TIDAK ADA PERANGKAT" else "STATUS  •  PERANGKAT TERDETEKSI"
+        statusText.setTextColor(if (devices.isEmpty()) muted else accent)
+        if (devices.isEmpty()) {
+            val empty = card(); empty.addView(label("Belum ada perangkat USB. Periksa adapter OTG, kabel data, dan mode USB perangkat."))
+            deviceContainer.addView(empty); return
+        }
+        devices.forEachIndexed { index, device ->
+            val item = card()
+            item.addView(TextView(this).apply { text = "DEVICE ${index + 1}  •  ${device.deviceName}"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+            item.addView(detail("Vendor ID", "0x%04X (%d)".format(device.vendorId, device.vendorId)))
+            item.addView(detail("Product ID", "0x%04X (%d)".format(device.productId, device.productId)))
+            item.addView(detail("Device class", device.deviceClass.toString()))
+            item.addView(detail("Subclass / Protocol", "${device.deviceSubclass} / ${device.deviceProtocol}"))
+            item.addView(detail("Interfaces", device.interfaceCount.toString()))
+            val hasPermission = usbManager.hasPermission(device)
+            item.addView(TextView(this).apply { text = if (hasPermission) "IZIN SUDAH DIBERIKAN" else "IZIN BELUM DIBERIKAN"; textSize = 11f; setTextColor(if (hasPermission) accent else Color.rgb(255, 190, 90)); typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(12), 0, 0) })
+            if (!hasPermission) item.addView(actionButton("MINTA IZIN USB", accent, bg) { requestUsbPermission(device) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(10) })
+            deviceContainer.addView(item, marginParams(8))
+        }
+    }
+
+    private fun scanDevices() {
+        addLog("Memulai pemindaian USB...")
+        val devices = usbManager.deviceList.values
+        addLog("${devices.size} perangkat USB ditemukan.")
+        devices.forEach { device ->
+            addLog("Device ${device.deviceName} | VID 0x%04X | PID 0x%04X".format(device.vendorId, device.productId))
+            if (!usbManager.hasPermission(device)) requestUsbPermission(device)
+        }
+        renderDevices()
+    }
+
+    private fun requestUsbPermission(device: UsbDevice) {
+        val intent = Intent(permissionAction).setPackage(packageName)
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+        val pending = PendingIntent.getBroadcast(this, device.deviceId, intent, flags)
+        usbManager.requestPermission(device, pending)
+        addLog("Permintaan izin dikirim: ${device.deviceName}")
+    }
+
+    private fun registerUsbReceiver() {
+        val filter = IntentFilter().apply { addAction(permissionAction); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else { @Suppress("DEPRECATION") registerReceiver(usbReceiver, filter) }
+        receiverRegistered = true
+    }
+
+    private fun shareLog() {
+        val report = buildString {
+            appendLine("AST OTG SYSTEM - USB DIAGNOSTIC REPORT")
+            appendLine("Waktu: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
+            appendLine("Jumlah perangkat: ${usbManager.deviceList.size}")
+            usbManager.deviceList.values.forEach { appendLine("${it.deviceName} | VID=${it.vendorId} | PID=${it.productId} | class=${it.deviceClass} | interfaces=${it.interfaceCount}") }
+            appendLine("\nLOG:"); logLines.forEach { appendLine(it) }
+        }
+        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "AST OTG USB Diagnostic Report"); putExtra(Intent.EXTRA_TEXT, report) }
+        startActivity(Intent.createChooser(send, "Bagikan laporan diagnostik"))
+    }
+
+    private fun addLog(message: String) {
+        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
+        logLines.add("[$time] $message")
+        if (logLines.size > 150) logLines.removeAt(0)
+        if (::logText.isInitialized) refreshLog()
+    }
+    private fun refreshLog() { logText.text = logLines.joinToString("\n").ifEmpty { "Belum ada log." } }
+    private fun card() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(15), dp(16), dp(15)); setBackgroundColor(panel) }
+    private fun label(value: String) = TextView(this).apply { text = value; textSize = 12f; setTextColor(muted) }
+    private fun sectionTitle(value: String) = TextView(this).apply { text = value; textSize = 12f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD; letterSpacing = .08f }
+    private fun detail(key: String, value: String) = TextView(this).apply { text = "$key   $value"; textSize = 12f; setTextColor(muted); setPadding(0, dp(7), 0, 0) }
+    private fun actionButton(value: String, color: Int, textColor: Int, action: () -> Unit) = Button(this).apply { text = value; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(textColor); setBackgroundColor(color); isAllCaps = false; setOnClickListener { action() } }
+    private fun marginParams(top: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = top }
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    override fun onResume() { super.onResume(); if (::usbManager.isInitialized && ::deviceContainer.isInitialized) renderDevices() }
+    override fun onDestroy() { if (receiverRegistered) try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}; super.onDestroy() }
+}
