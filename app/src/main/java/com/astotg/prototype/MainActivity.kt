@@ -89,7 +89,42 @@ class MainActivity : Activity() {
             text = "HAPUS LOG"; textSize = 12f; setTextColor(accent); gravity = Gravity.END; setPadding(0, dp(14), 0, dp(12))
             setOnClickListener { logLines.clear(); refreshLog(); addLog("Log dibersihkan.") }
         })
-        root.addView(label("Catatan: aplikasi ini hanya mendeteksi USB dan meminta izin akses. ADB/Fastboot, Recovery, DFU, flashing, dan restore belum tersedia. Tidak ada fitur bypass kunci atau akun."), marginParams(8))
+        // Modul iPhone: pemeriksaan USB dasar dan panduan pemulihan resmi.
+        root.addView(sectionTitle("MODUL IPHONE"), marginParams(26))
+        val iphoneCard = card()
+        iphoneCard.addView(TextView(this).apply {
+            text = "iPhone • USB & Recovery Support"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        iphoneCard.addView(label("Pemeriksaan ini hanya mengenali apakah antarmuka USB Apple terlihat oleh Android. Deteksi USB tidak membuktikan iPhone berada dalam Recovery atau DFU Mode."))
+        val iphoneStatus = TextView(this).apply {
+            text = "STATUS IPHONE  •  BELUM DIPERIKSA"
+            textSize = 12f
+            setTextColor(accent)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        iphoneCard.addView(iphoneStatus)
+        iphoneCard.addView(actionButton("PERIKSA KONEKSI IPHONE", accent, bg) {
+            val appleDevices = usbManager.deviceList.values.filter { it.vendorId == 0x05AC }
+            iphoneStatus.text = if (appleDevices.isEmpty()) {
+                "ANTARMUKA USB APPLE TIDAK TERDETEKSI. Coba kabel data, adapter OTG, dan pastikan perangkat menyala."
+            } else {
+                "ANTARMUKA USB APPLE TERDETEKSI (" + appleDevices.size + "). Ini belum memastikan status Recovery/DFU atau kesiapan restore."
+            }
+            addLog("Pemeriksaan modul iPhone: " + appleDevices.size + " antarmuka USB Apple terdeteksi.")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(12) })
+        iphoneCard.addView(TextView(this).apply {
+            text = "PANDUAN PEMULIHAN RESMI\n1. Siapkan Mac dengan Finder atau PC Windows dengan Apple Devices/iTunes yang diperbarui.\n2. Ikuti petunjuk Apple untuk masuk Recovery Mode sesuai model iPhone.\n3. Pilih Update terlebih dahulu bila tersedia; Restore akan menghapus data.\n4. Pemulihan firmware lanjutan memerlukan komputer yang kompatibel."
+            textSize = 12f
+            setTextColor(muted)
+            setPadding(0, dp(12), 0, 0)
+        })
+        iphoneCard.addView(label("Batasan: Android OTG tidak dapat menggantikan Finder/Apple Devices untuk restore resmi iPhone. Modul ini tidak membuka Activation Lock/iCloud, passcode, atau akun."), marginParams(12))
+        root.addView(iphoneCard, marginParams(10))
+        root.addView(label("Catatan Android: versi ini menyediakan deteksi USB dan izin akses. ADB/Fastboot, Recovery, flashing, serta pemulihan firmware Android lanjutan belum tersedia."), marginParams(8))
         setContentView(scroll)
     }
 
