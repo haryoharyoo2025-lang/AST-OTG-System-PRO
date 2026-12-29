@@ -100,17 +100,19 @@ class MainActivity : Activity() {
         logCard.addView(logText); root.addView(logCard, marginParams(10))
 
 
-        root.addView(sectionTitle("CLIENT APP • PEMASANGAN & PELEPASAN"), marginParams(24))
+        root.addView(sectionTitle("UNIVERSAL APP TRANSFER • APK / XAPK / APKS"), marginParams(24))
         val clientCard = card()
-        clientCard.addView(label("Pilih file APK AST Client yang sudah dibuat, lalu bagikan ke HP pelanggan melalui metode transfer yang tersedia (misalnya Bluetooth, Quick Share, atau media transfer). Instalasi tetap harus disetujui pelanggan pada HP-nya. Kabel OTG saja tidak menjamin pemasangan APK langsung ke perangkat lain."))
-        clientCard.addView(actionButton("PILIH APK AST CLIENT & KIRIM", accent, bg) {
+        clientCard.addView(label("Pilih aplikasi apa pun dari penyimpanan HP teknisi (game, WhatsApp, media sosial, aplikasi kerja, dan lainnya). Mendukung pemilihan satu atau beberapa file APK, XAPK, dan APKS untuk dikirim melalui menu berbagi Android."))
+        clientCard.addView(actionButton("PILIH APLIKASI & KIRIM KE HP PELANGGAN", accent, bg) {
             val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/vnd.android.package-archive"
+                type = "*/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
             startActivityForResult(pick, clientApkPickerCode)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
-        clientCard.addView(label("Untuk melepas AST Client, pelanggan membuka aplikasi Client lalu menekan tombol HAPUS AST CLIENT dan menyetujui konfirmasi Android. Teknisi tidak dapat menghapus aplikasi diam-diam dari jarak jauh."))
+        clientCard.addView(label("Transfer memakai Sharesheet Android (misalnya Quick Share atau Bluetooth jika tersedia). APK dapat dibuka di HP pelanggan untuk instalasi dengan persetujuan pemilik. XAPK/APKS dikirim sebagai arsip; pemasangannya memerlukan installer yang mendukung format tersebut. AST belum mengekstrak atau memasang XAPK/APKS secara otomatis."))
+        clientCard.addView(label("Untuk melepas AST Client, pelanggan membuka aplikasi Client lalu menyetujui dialog penghapusan Android. Teknisi tidak dapat menghapus aplikasi diam-diam."))
         root.addView(clientCard, marginParams(10))
 
         root.addView(sectionTitle("FOLDER DATA TEKNISI • OFFLINE"), marginParams(24))
@@ -345,20 +347,45 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == clientApkPickerCode && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
-            try {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "application/vnd.android.package-archive"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                startActivity(Intent.createChooser(send, "Kirim AST Client ke HP pelanggan"))
-                addLog("APK Client dipilih untuk dibagikan. Tunggu persetujuan dan instalasi di HP pelanggan.")
-            } catch (e: Exception) {
-                Toast.makeText(this, "Tidak dapat membagikan APK: ${e.message}", Toast.LENGTH_LONG).show()
+        if (requestCode != clientApkPickerCode || resultCode != RESULT_OK || data == null) return
+        try {
+            val uris = mutableListOf<android.net.Uri>()
+            data.clipData?.let { clip ->
+                for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
             }
+            data.data?.let { if (uris.isEmpty()) uris.add(it) }
+            val accepted = uris.distinct().filter { uri ->
+                val name = queryDisplayName(uri).lowercase(java.util.Locale.ROOT)
+                name.endsWith(".apk") || name.endsWith(".xapk") || name.endsWith(".apks")
+            }
+            if (accepted.isEmpty()) {
+                Toast.makeText(this, "Pilih file berakhiran .apk, .xapk, atau .apks.", Toast.LENGTH_LONG).show()
+                return
+            }
+            val send = if (accepted.size == 1) {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_STREAM, accepted.first())
+                }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = "*/*"
+                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(accepted))
+                }
+            }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(send, "Kirim aplikasi ke HP pelanggan"))
+            addLog("${accepted.size} file aplikasi dipilih untuk dibagikan. Instalasi tetap dikonfirmasi pada HP pelanggan.")
+        } catch (e: Exception) {
+            Toast.makeText(this, "Tidak dapat membagikan file: ${e.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun queryDisplayName(uri: android.net.Uri): String {
+        var name = uri.lastPathSegment ?: "file"
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
+        }
+        return name
     }
 
     override fun onResume() { super.onResume(); if (::usbManager.isInitialized && ::deviceContainer.isInitialized) renderDevices() }
