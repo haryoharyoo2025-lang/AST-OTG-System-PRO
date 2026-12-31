@@ -1,0 +1,38 @@
+name: AST Technician PRO Windows Build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'AST-Technician-Windows/**'
+      - '.github/workflows/ast-technician-windows.yml'
+  push:
+    paths:
+      - 'AST-Technician-Windows/**'
+      - '.github/workflows/ast-technician-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Restore
+        run: dotnet restore .\AST-Technician-Windows\ASTTechnician.csproj
+      - name: Build
+        run: dotnet build .\AST-Technician-Windows\ASTTechnician.csproj -c Release --no-restore
+      - name: Publish Windows x64 app
+        run: dotnet publish .\AST-Technician-Windows\ASTTechnician.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AST-Technician-PRO-Windows-x64
+          path: AST-Technician-Windows\bin\Release\net8.0-windows\win-x64\publish\
+          if-no-files-found: error
