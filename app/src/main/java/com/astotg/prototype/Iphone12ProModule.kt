@@ -22,7 +22,7 @@ object Iphone12ProModule {
     private val muted = Color.rgb(165, 180, 200)
 
     fun addTo(root: LinearLayout, activity: Activity) {
-        root.addView(section("IPHONE 12 PRO • CASE WORKBENCH"))
+        root.addView(section(activity, "IPHONE 12 PRO • CASE WORKBENCH"))
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 16), dp(activity, 15), dp(activity, 16), dp(activity, 15))
@@ -120,12 +120,13 @@ object Iphone12ProModule {
         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
-    private fun section(value: String) = TextViewHolder(value)
-
-    private fun TextViewHolder(value: String): TextView = TextViewHolderFactory.make(value)
-
-    private object TextViewHolderFactory {
-        fun make(value: String): TextView = android.widget.TextViewHolderCompat.create(value)
+    private fun section(activity: Activity, value: String) = android.widget.TextView(activity).apply {
+        text = value
+        textSize = 12f
+        setTextColor(accent)
+        typeface = Typeface.DEFAULT_BOLD
+        letterSpacing = .08f
+        setPadding(0, dp(activity, 26), 0, 0)
     }
 
     private fun label(activity: Activity, value: String) = android.widget.TextView(activity).apply {
