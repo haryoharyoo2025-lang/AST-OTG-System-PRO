@@ -26,7 +26,7 @@ object Iphone12ProModule {
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(activity, 16), dp(activity, 15), dp(activity, 16), dp(activity, 15))
-            setBackgroundColor(background)
+            setBackgroundColor(this@Iphone12ProModule.background)
         }
         card.addView(TextView(activity).apply {
             text = "Pemeriksaan Activation Lock — tanpa OTG"
