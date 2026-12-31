@@ -5,380 +5,248 @@ import android.app.PendingIntent
 import android.content.*
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
-import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.*
+import android.graphics.Color
+import android.graphics.Typeface
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import android.graphics.Color
-import android.graphics.Typeface
 
 class MainActivity : Activity() {
-    private lateinit var usbManager: UsbManager
-    private lateinit var statusText: TextView
-    private lateinit var countText: TextView
-    private lateinit var deviceContainer: LinearLayout
-    private lateinit var logText: TextView
-    private val logLines = mutableListOf<String>()
-    private val permissionAction = "com.astotg.prototype.USB_PERMISSION"
     private val bg = Color.rgb(12, 18, 31)
     private val panel = Color.rgb(23, 33, 51)
     private val accent = Color.rgb(49, 190, 164)
-    private val muted = Color.rgb(165, 180, 200)
-    private var receiverRegistered = false
-    private lateinit var techNameInput: EditText
-    private lateinit var customerDeviceInput: EditText
-    private lateinit var issueInput: EditText
-    private lateinit var actionInput: EditText
-    private lateinit var notesInput: EditText
-    private lateinit var savedReportsContainer: LinearLayout
-    private val reportFile: File by lazy {
-        File(File(getExternalFilesDir(null) ?: filesDir, "AST-OTG-Data").apply { mkdirs() }, "diagnosis.json")
-    }
-
-    private val usbReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            when (intent.action) {
-                permissionAction -> {
-                    val device = usbDeviceFrom(intent)
-                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                    if (device != null && granted) {
-                        addLog("Izin USB diberikan untuk ${device.deviceName}")
-                        renderDevices()
-                    } else addLog("Izin USB tidak diberikan atau perangkat terputus.")
-                }
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> { addLog("Perangkat USB tersambung."); renderDevices() }
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> { addLog("Perangkat USB dilepas."); renderDevices() }
-            }
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun usbDeviceFrom(intent: Intent): UsbDevice? =
-        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-        else intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+    private val muted = Color.rgb(185, 198, 216)
+    private lateinit var usb: UsbManager
+    private lateinit var content: LinearLayout
+    private lateinit var pageTitle: TextView
+    private lateinit var usbReceiver: BroadcastReceiver
+    private val usbPermission = "com.astotg.prototype.USB_PERMISSION"
+    private val reportFile by lazy { File(File(getExternalFilesDir(null) ?: filesDir, "AST-OTG-Data").apply { mkdirs() }, "diagnosis.json") }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        usbManager = getSystemService(Context.USB_SERVICE) as UsbManager
+        usb = getSystemService(USB_SERVICE) as UsbManager
         window.statusBarColor = bg
         window.navigationBarColor = bg
-        buildUi()
-        refreshSavedReports()
-        registerUsbReceiver()
-        addLog("AST OTG siap. Sambungkan perangkat melalui kabel/adapter OTG.")
-        renderDevices()
+        usbReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == usbPermission) {
+                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                    toast(if (granted) "Izin USB target diberikan." else "Izin USB target ditolak.")
+                    showUsb()
+                } else if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) { toast("HP target tersambung melalui OTG."); showUsb() }
+                else if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) { toast("HP target dilepas."); showUsb() }
+            }
+        }
+        val filter = IntentFilter().apply { addAction(usbPermission); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(usbReceiver, filter)
+        showHome()
     }
 
-    private fun buildUi() {
-        val scroll = ScrollView(this).apply { setBackgroundColor(bg) }
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(28)) }
-        scroll.addView(root)
-        root.addView(TextView(this).apply { text = "AST  /  OTG SYSTEM"; textSize = 12f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD; letterSpacing = .12f })
-        root.addView(TextView(this).apply { text = "USB Device\nDiagnostics"; textSize = 30f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(8), 0, dp(5)) })
-        root.addView(label("Deteksi perangkat • Informasi USB • Log servis"))
-
-        val statusCard = card()
-        statusText = TextView(this).apply { text = "STATUS  •  MENUNGGU PEMINDAIAN"; textSize = 13f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD }
-        countText = TextView(this).apply { text = "0 perangkat ditemukan"; textSize = 22f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(8), 0, 0) }
-        statusCard.addView(statusText); statusCard.addView(countText)
-        root.addView(statusCard, marginParams(18))
-
-        val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        buttons.addView(actionButton("SCAN USB", accent, bg) { scanDevices() }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
-        buttons.addView(actionButton("BAGIKAN LOG", panel, Color.WHITE) { shareLog() }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
-        root.addView(buttons, marginParams(12))
-        root.addView(sectionTitle("PERANGKAT TERDETEKSI"), marginParams(24))
-        deviceContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(deviceContainer, marginParams(10))
-        root.addView(sectionTitle("DIAGNOSTIC LOG"), marginParams(24))
-        val logCard = card()
-        logText = TextView(this).apply { textSize = 12f; setTextColor(muted); typeface = Typeface.MONOSPACE; text = "Belum ada log." }
-        logCard.addView(logText); root.addView(logCard, marginParams(10))
-
-
-        root.addView(sectionTitle("PUSAT DIAGNOSIS KERUSAKAN ANDROID"), marginParams(24))
-        val repairCard = card()
-        repairCard.addView(label("Pilih gejala untuk melihat urutan pemeriksaan awal. Hasil diagnosis tetap perlu dikonfirmasi dengan pengukuran teknisi."))
-        repairCard.addView(label("HP MATI TOTAL / TIDAK MERESPONS"))
-        repairCard.addView(label("1. Periksa stopkontak, adaptor, dan kabel dengan perangkat lain yang diketahui normal.\n2. Periksa port pengisian dari kotoran, korosi, atau pin rusak; jangan mengorek dengan benda logam.\n3. Diamkan pengisian 20–30 menit dengan pengisi daya yang sesuai, lalu coba paksa mulai ulang sesuai merek/model.\n4. Periksa tanda panas berlebih, baterai menggembung, cairan, atau kerusakan fisik. Hentikan pengisian bila ada tanda bahaya.\n5. Jika tetap mati, teknisi perlu mengukur tegangan baterai, jalur pengisian, tombol daya, dan konsumsi arus dengan alat servis."))
-        repairCard.addView(label("BOOTLOOP / BERHENTI DI LOGO"))
-        repairCard.addView(label("1. Catat merek, model, dan kapan bootloop mulai terjadi.\n2. Lepas aksesori USB/SD, lalu coba restart paksa sesuai petunjuk produsen.\n3. Jika dapat masuk Safe Mode atau Recovery, prioritaskan pemeriksaan tanpa menghapus data.\n4. Periksa kemungkinan tombol volume/power macet, baterai lemah, penyimpanan bermasalah, atau pembaruan gagal.\n5. Factory reset atau flashing dapat menghapus data. Pastikan persetujuan pemilik dan cadangan data sebelum tindakan tersebut."))
-        repairCard.addView(label("TERDETEKSI USB TETAPI TIDAK TERBACA"))
-        repairCard.addView(label("Gunakan kabel data, bukan kabel pengisian saja. Buka kunci HP, pilih mode transfer file bila tersedia, dan periksa port serta konektor. Sebagian perangkat mati total atau terkunci tidak akan mengekspos antarmuka USB ke Android teknisi."))
-        repairCard.addView(actionButton("BUKA PANDUAN ADB / FASTBOOT RESMI", accent, bg) {
-            openOfficialPage("https://developer.android.com/tools/releases/platform-tools")
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(12) })
-        repairCard.addView(actionButton("BUKA ANDROID FLASH TOOL RESMI", panel, Color.WHITE) {
-            openOfficialPage("https://flash.android.com/")
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(8) })
-        repairCard.addView(label("ADB/Fastboot dan flashing firmware lanjutan umumnya memerlukan komputer, driver, firmware yang tepat, serta perangkat yang mendukung mode tersebut. Jangan melakukan unlock bootloader atau reset jika data pemilik harus dipertahankan."))
-        root.addView(repairCard, marginParams(10))
-        DiagnosticModule.addTo(root, this)
-
-        root.addView(sectionTitle("FOLDER DATA TEKNISI • OFFLINE"), marginParams(24))
-        val dataCard = card()
-        dataCard.addView(label("Laporan disimpan di folder aplikasi: Android/data/com.astotg.prototype/files/AST-OTG-Data/diagnosis.json. Data tetap tersimpan di HP ini dan tidak dikirim ke server."))
-        techNameInput = editField("Nama teknisi")
-        customerDeviceInput = editField("Jenis / model perangkat")
-        issueInput = editField("Keluhan atau kerusakan")
-        actionInput = editField("Pemeriksaan / tindakan servis")
-        notesInput = editField("Catatan tambahan (opsional)")
-        listOf(techNameInput, customerDeviceInput, issueInput, actionInput, notesInput).forEach { field ->
-            dataCard.addView(field, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
-        }
-        dataCard.addView(actionButton("SIMPAN LAPORAN KE FOLDER", accent, bg) { saveTechnicianReport() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
-        dataCard.addView(actionButton("EKSPOR / BAGIKAN CADANGAN DATA", panel, Color.WHITE) { exportTechnicianData() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(8) })
-        dataCard.addView(TextView(this).apply {
-            text = "RIWAYAT LAPORAN TERSIMPAN"
-            textSize = 11f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(18), 0, dp(8))
-        })
-        savedReportsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        dataCard.addView(savedReportsContainer)
-        root.addView(dataCard, marginParams(10))
-        root.addView(TextView(this).apply {
-            text = "HAPUS LOG"; textSize = 12f; setTextColor(accent); gravity = Gravity.END; setPadding(0, dp(14), 0, dp(12))
-            setOnClickListener { logLines.clear(); refreshLog(); addLog("Log dibersihkan.") }
-        })
-        // Modul iPhone: pemeriksaan USB dasar dan panduan pemulihan resmi.
-        root.addView(sectionTitle("MODUL IPHONE"), marginParams(26))
-        val iphoneCard = card()
-        iphoneCard.addView(TextView(this).apply {
-            text = "iPhone • USB & Recovery Support"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        iphoneCard.addView(label("Pemeriksaan ini hanya mengenali apakah antarmuka USB Apple terlihat oleh Android. Deteksi USB tidak membuktikan iPhone berada dalam Recovery atau DFU Mode."))
-        val iphoneStatus = TextView(this).apply {
-            text = "STATUS IPHONE  •  BELUM DIPERIKSA"
-            textSize = 12f
-            setTextColor(accent)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(12), 0, dp(8))
-        }
-        iphoneCard.addView(iphoneStatus)
-        iphoneCard.addView(actionButton("PERIKSA KONEKSI IPHONE", accent, bg) {
-            val appleDevices = usbManager.deviceList.values.filter { it.vendorId == 0x05AC }
-            iphoneStatus.text = if (appleDevices.isEmpty()) {
-                "ANTARMUKA USB APPLE TIDAK TERDETEKSI. Coba kabel data, adapter OTG, dan pastikan perangkat menyala."
-            } else {
-                "ANTARMUKA USB APPLE TERDETEKSI (" + appleDevices.size + "). Ini belum memastikan status Recovery/DFU atau kesiapan restore."
-            }
-            addLog("Pemeriksaan modul iPhone: " + appleDevices.size + " antarmuka USB Apple terdeteksi.")
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(12) })
-        iphoneCard.addView(TextView(this).apply {
-            text = "PANDUAN PEMULIHAN RESMI\n1. Siapkan Mac dengan Finder atau PC Windows dengan Apple Devices/iTunes yang diperbarui.\n2. Ikuti petunjuk Apple untuk masuk Recovery Mode sesuai model iPhone.\n3. Pilih Update terlebih dahulu bila tersedia; Restore akan menghapus data.\n4. Pemulihan firmware lanjutan memerlukan komputer yang kompatibel."
-            textSize = 12f
-            setTextColor(muted)
-            setPadding(0, dp(12), 0, 0)
-        })
-        iphoneCard.addView(label("Batasan: Android OTG tidak dapat menggantikan Finder/Apple Devices untuk restore resmi iPhone. Modul ini tidak membuka Activation Lock/iCloud, passcode, atau akun."), marginParams(12))
-        root.addView(iphoneCard, marginParams(10))
-
-        // Pusat alat resmi: aplikasi desktop dibuka melalui browser dan dijalankan di komputer.
-        root.addView(sectionTitle("PUSAT RECOVERY & ALAT RESMI"), marginParams(26))
-        val recoveryCard = card()
-        recoveryCard.addView(label("Pilih alat sesuai perangkat. Tautan berikut menuju sumber resmi dan gratis. ADB/Fastboot serta proses flashing dijalankan pada komputer, bukan dipasang atau dijalankan langsung di HP teknisi ini."))
-        recoveryCard.addView(actionButton("ANDROID SDK PLATFORM-TOOLS (ADB / FASTBOOT)", accent, bg) {
-            openOfficialPage("https://developer.android.com/tools/releases/platform-tools")
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
-        recoveryCard.addView(label("Unduh paket sesuai Windows, macOS, atau Linux pada komputer teknisi. Fastboot hanya bekerja pada perangkat, mode, dan bootloader yang mendukung. Membuka kunci bootloader dapat menghapus seluruh data."))
-        recoveryCard.addView(actionButton("ANDROID FLASH TOOL (PERANGKAT DIDUKUNG)", panel, Color.WHITE) {
-            openOfficialPage("https://flash.android.com/")
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
-        recoveryCard.addView(label("Layanan Google ini berbasis browser komputer dan hanya mendukung perangkat tertentu. Periksa kompatibilitas dan buat cadangan sebelum flashing."))
-        recoveryCard.addView(actionButton("PANDUAN RECOVERY / RESTORE IPHONE", panel, Color.WHITE) {
-            openOfficialPage("https://support.apple.com/en-us/118106")
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
-        recoveryCard.addView(label("Restore iPhone resmi memerlukan Mac dengan Finder atau PC Windows dengan Apple Devices. Restore dapat menghapus data."))
-        recoveryCard.addView(actionButton("PANDUAN RESET IPHONE RESMI", panel, Color.WHITE) {
-            openOfficialPage("https://support.apple.com/en-us/118430")
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
-        recoveryCard.addView(label("AST tidak memasang alat pihak ketiga, tidak menjanjikan bypass FRP/iCloud/Activation Lock, dan tidak menghapus pengamanan akun. Untuk perangkat terkunci, gunakan pemulihan akun atau bukti kepemilikan melalui layanan resmi."))
-        root.addView(recoveryCard, marginParams(10))
-        root.addView(label("Catatan Android: versi ini menyediakan deteksi USB dan izin akses. ADB/Fastboot, Recovery, flashing, serta pemulihan firmware Android lanjutan belum tersedia."), marginParams(8))
-        Iphone12ProModule.addTo(root, this)
+    private fun base(title: String) {
+        val scroll = ScrollView(this).apply { setBackgroundColor(bg); isFillViewport = true }
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(26)) }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+        val back = Button(this).apply { text = "‹ MENU"; isAllCaps = false; setTextColor(Color.WHITE); setBackgroundColor(panel); setOnClickListener { showHome() } }
+        top.addView(back, LinearLayout.LayoutParams(dp(88), dp(42)))
+        pageTitle = TextView(this).apply { text = title; textSize = 19f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; setPadding(dp(12), 0, 0, 0) }
+        top.addView(pageTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        outer.addView(top)
+        outer.addView(TextView(this).apply { text = "AST OTG SYSTEM PRO • MODE TEKNISI"; textSize = 10f; setTextColor(accent); setPadding(0, dp(10), 0, dp(12)) })
+        content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        outer.addView(content)
+        scroll.addView(outer)
         setContentView(scroll)
     }
 
-    private fun openOfficialPage(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Tidak dapat membuka halaman resmi: ${e.message}", Toast.LENGTH_LONG).show()
-        }
+    private fun showHome() {
+        showUsb()
     }
 
-    private fun renderDevices() {
-        deviceContainer.removeAllViews()
-        val devices = usbManager.deviceList.values.toList()
-        countText.text = "${devices.size} perangkat ditemukan"
-        statusText.text = if (devices.isEmpty()) "STATUS  •  TIDAK ADA PERANGKAT" else "STATUS  •  PERANGKAT TERDETEKSI"
-        statusText.setTextColor(if (devices.isEmpty()) muted else accent)
-        if (devices.isEmpty()) {
-            val empty = card(); empty.addView(label("Belum ada perangkat USB. Periksa adapter OTG, kabel data, dan mode USB perangkat."))
-            deviceContainer.addView(empty); return
-        }
-        devices.forEachIndexed { index, device ->
-            val item = card()
-            item.addView(TextView(this).apply { text = "DEVICE ${index + 1}  •  ${device.deviceName}"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
-            item.addView(detail("Vendor ID", "0x%04X (%d)".format(device.vendorId, device.vendorId)))
-            item.addView(detail("Product ID", "0x%04X (%d)".format(device.productId, device.productId)))
-            item.addView(detail("Device class", device.deviceClass.toString()))
-            item.addView(detail("Subclass / Protocol", "${device.deviceSubclass} / ${device.deviceProtocol}"))
-            item.addView(detail("Interfaces", device.interfaceCount.toString()))
-            val hasPermission = usbManager.hasPermission(device)
-            item.addView(TextView(this).apply { text = if (hasPermission) "IZIN SUDAH DIBERIKAN" else "IZIN BELUM DIBERIKAN"; textSize = 11f; setTextColor(if (hasPermission) accent else Color.rgb(255, 190, 90)); typeface = Typeface.DEFAULT_BOLD; setPadding(0, dp(12), 0, 0) })
-            if (!hasPermission) item.addView(actionButton("MINTA IZIN USB", accent, bg) { requestUsbPermission(device) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(10) })
-            deviceContainer.addView(item, marginParams(8))
-        }
+    private fun showDeveloperTests() {
+        base("Pengujian aplikasi")
+        DeveloperTestModule.addTo(content, this)
     }
 
-    private fun scanDevices() {
-        addLog("Memulai pemindaian USB...")
-        val devices = usbManager.deviceList.values
-        addLog("${devices.size} perangkat USB ditemukan.")
-        devices.forEach { device ->
-            addLog("Device ${device.deviceName} | VID 0x%04X | PID 0x%04X".format(device.vendorId, device.productId))
-            if (!usbManager.hasPermission(device)) requestUsbPermission(device)
-        }
-        renderDevices()
+    private fun menu(title: String, desc: String, icon: String, action: () -> Unit) {
+        val item = card()
+        item.orientation = LinearLayout.HORIZONTAL
+        val symbol = when(icon) { "usb" -> "USB"; "phone" -> "HP"; "diag" -> "TES"; "short" -> "PCB"; "iphone" -> "iOS"; "recovery" -> "RST"; else -> "LOG" }
+        item.addView(TextView(this).apply { text = symbol; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; gravity = android.view.Gravity.CENTER; setTextColor(accent); setBackgroundColor(Color.rgb(34,46,66)) },
+            LinearLayout.LayoutParams(dp(54), dp(54)))
+        val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(6), 0) }
+        words.addView(TextView(this).apply { text = title; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
+        words.addView(label(desc))
+        item.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+        item.setOnClickListener { action() }
+        item.isClickable = true
+        content.addView(item, margin(8))
     }
 
-    private fun requestUsbPermission(device: UsbDevice) {
-        val intent = Intent(permissionAction).setPackage(packageName)
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-        val pending = PendingIntent.getBroadcast(this, device.deviceId, intent, flags)
-        usbManager.requestPermission(device, pending)
-        addLog("Permintaan izin dikirim: ${device.deviceName}")
+    private fun showUsb() {
+        base("DATA HP TARGET • OTG")
+        content.addView(label("Hubungkan HP target melalui kabel OTG. Halaman ini hanya menampilkan data dari perangkat USB yang terhubung; tidak membaca spesifikasi HP teknisi."))
+        content.addView(action("PINDAI ULANG HP TARGET") { renderUsb() })
+        renderUsb()
     }
 
-    private fun registerUsbReceiver() {
-        val filter = IntentFilter().apply { addAction(permissionAction); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else { @Suppress("DEPRECATION") registerReceiver(usbReceiver, filter) }
-        receiverRegistered = true
-    }
-
-    private fun shareLog() {
-        val report = buildString {
-            appendLine("AST OTG SYSTEM - USB DIAGNOSTIC REPORT")
-            appendLine("Waktu: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())}")
-            appendLine("Jumlah perangkat: ${usbManager.deviceList.size}")
-            usbManager.deviceList.values.forEach { appendLine("${it.deviceName} | VID=${it.vendorId} | PID=${it.productId} | class=${it.deviceClass} | interfaces=${it.interfaceCount}") }
-            appendLine("\nLOG:"); logLines.forEach { appendLine(it) }
-        }
-        val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, "AST OTG USB Diagnostic Report"); putExtra(Intent.EXTRA_TEXT, report) }
-        startActivity(Intent.createChooser(send, "Bagikan laporan diagnostik"))
-    }
-
-    private fun addLog(message: String) {
-        val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date())
-        logLines.add("[$time] $message")
-        if (logLines.size > 150) logLines.removeAt(0)
-        if (::logText.isInitialized) refreshLog()
-    }
-    private fun refreshLog() { logText.text = logLines.joinToString("\n").ifEmpty { "Belum ada log." } }
-
-    private fun editField(hintText: String): EditText = EditText(this).apply {
-        hint = hintText
-        textSize = 13f
-        setTextColor(Color.WHITE)
-        setHintTextColor(muted)
-        setSingleLine(hintText != "Catatan tambahan (opsional)")
-        setPadding(dp(10), 0, dp(10), 0)
-        setBackgroundColor(Color.rgb(34, 46, 66))
-    }
-
-    private fun readReports(): JSONArray = try {
-        if (!reportFile.exists()) JSONArray() else JSONArray(reportFile.readText())
-    } catch (_: Exception) { JSONArray() }
-
-    private fun saveTechnicianReport() {
-        val technician = techNameInput.text.toString().trim()
-        val device = customerDeviceInput.text.toString().trim()
-        val issue = issueInput.text.toString().trim()
-        val action = actionInput.text.toString().trim()
-        val notes = notesInput.text.toString().trim()
-        if (technician.isEmpty() || device.isEmpty() || issue.isEmpty()) {
-            Toast.makeText(this, "Isi nama teknisi, perangkat, dan keluhan terlebih dahulu.", Toast.LENGTH_LONG).show()
-            return
-        }
-        try {
-            reportFile.parentFile?.mkdirs()
-            val reports = readReports()
-            reports.put(JSONObject().apply {
-                put("id", System.currentTimeMillis().toString())
-                put("date", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date()))
-                put("technician", technician); put("device", device); put("issue", issue)
-                put("action", action); put("notes", notes)
+    private fun renderUsb() {
+        while (content.childCount > 2) content.removeViewAt(2)
+        val devices = usb.deviceList.values.toList()
+        content.addView(card().apply {
+            addView(TextView(this@MainActivity).apply {
+                text = if (devices.isEmpty()) "HP TARGET BELUM TERDETEKSI" else "HP TARGET TERDETEKSI"
+                textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (devices.isEmpty()) Color.rgb(255, 190, 90) else accent)
             })
-            reportFile.writeText(reports.toString(2))
-            issueInput.text.clear(); actionInput.text.clear(); notesInput.text.clear()
-            refreshSavedReports()
-            addLog("Laporan servis disimpan ke folder data lokal.")
-            Toast.makeText(this, "Laporan berhasil disimpan di HP ini.", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal menyimpan: ${e.message}", Toast.LENGTH_LONG).show()
+            addView(label(if (devices.isEmpty()) "Tidak ada perangkat USB yang terdeteksi. Periksa OTG, kabel data, daya HP target, dan apakah port USB target merespons." else "Jumlah perangkat USB: ${devices.size}. Data berikut berasal dari perangkat yang terdeteksi melalui USB."))
+        }, margin(8))
+        devices.forEachIndexed { index, d ->
+            content.addView(card().apply {
+                addView(TextView(this@MainActivity).apply { text = "DATA TARGET ${index + 1}"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+                addView(detail("Nama USB", d.deviceName))
+                addView(detail("Vendor ID", "0x%04X".format(d.vendorId)))
+                addView(detail("Product ID", "0x%04X".format(d.productId)))
+                addView(detail("Kelas perangkat", d.deviceClass.toString()))
+                addView(detail("Subclass / Protocol", "${d.deviceSubclass} / ${d.deviceProtocol}"))
+                addView(detail("Jumlah interface", d.interfaceCount.toString()))
+                for (i in 0 until d.interfaceCount) {
+                    val intf = d.getInterface(i)
+                    addView(detail("Interface ${i + 1}", "Class ${intf.interfaceClass}, subclass ${intf.interfaceSubclass}, protocol ${intf.interfaceProtocol}, endpoint ${intf.endpointCount}"))
+                    for (j in 0 until intf.endpointCount) {
+                        val ep = intf.getEndpoint(j)
+                        addView(detail("Endpoint ${i + 1}.${j + 1}", "Alamat ${ep.address}, arah ${if (ep.direction == 128) "IN" else "OUT"}, tipe ${ep.type}, max paket ${ep.maxPacketSize}"))
+                    }
+                }
+                val permitted = usb.hasPermission(d)
+                addView(detail("Izin akses USB", if (permitted) "DISETUJUI" else "BELUM DISETUJUI"))
+                if (permitted) {
+                    val identity = try { d.serialNumber ?: "Tidak disediakan perangkat" } catch (_: SecurityException) { "Tidak diizinkan oleh perangkat" }
+                    addView(detail("Nomor seri USB", identity))
+                }
+                addView(label("BATAS PEMBACAAN: USB terdeteksi tidak otomatis membuka data internal HP. Model pemasaran, versi Android/iOS, baterai, log kerusakan, kamera, layar, dan sensor belum dapat dibaca tanpa protokol target yang sesuai (misalnya ADB yang diaktifkan dan diotorisasi, atau protokol diagnostik pabrikan)."))
+                addView(action(if (permitted) "IZIN USB SUDAH AKTIF" else "IZINKAN AKSES USB") { requestUsb(d) })
+            }, margin(8))
         }
+        content.addView(label("HASIL DIAGNOSTIK KOMPONEN: Belum ada hasil uji komponen. Pemeriksaan layar, kamera, mikrofon, speaker, baterai, dan kerusakan jalur mesin memerlukan dukungan protokol/perangkat uji yang sesuai. Aplikasi tidak akan menandai komponen rusak hanya dari VID/PID."), margin(8))
     }
 
-    private fun refreshSavedReports() {
-        if (!::savedReportsContainer.isInitialized) return
-        savedReportsContainer.removeAllViews()
-        val reports = readReports()
-        if (reports.length() == 0) {
-            savedReportsContainer.addView(label("Belum ada laporan tersimpan.")); return
-        }
-        for (i in reports.length() - 1 downTo 0) {
-            val item = reports.optJSONObject(i) ?: continue
-            val reportCard = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(10), dp(10), dp(10))
-                setBackgroundColor(Color.rgb(34, 46, 66))
-            }
-            reportCard.addView(TextView(this).apply {
-                text = "${item.optString("device")} • ${item.optString("date")}"
-                textSize = 12f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD
-            })
-            reportCard.addView(label("Teknisi: ${item.optString("technician")}"))
-            reportCard.addView(label("Keluhan: ${item.optString("issue")}"))
-            if (item.optString("action").isNotBlank()) reportCard.addView(label("Tindakan: ${item.optString("action")}"))
-            if (item.optString("notes").isNotBlank()) reportCard.addView(label("Catatan: ${item.optString("notes")}"))
-            savedReportsContainer.addView(reportCard, marginParams(6))
-        }
+    private fun requestUsb(d: UsbDevice) {
+        if (usb.hasPermission(d)) { toast("Izin sudah diberikan."); return }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        val pi = PendingIntent.getBroadcast(this, d.deviceId, Intent(usbPermission).setPackage(packageName), flags)
+        usb.requestPermission(d, pi)
     }
 
-    private fun exportTechnicianData() {
-        try {
-            val backup = JSONObject().apply {
-                put("app", "AST OTG System PRO"); put("formatVersion", 1)
-                put("exportedAt", System.currentTimeMillis()); put("reports", readReports())
-            }
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "application/json"; putExtra(Intent.EXTRA_SUBJECT, "Cadangan Data Teknisi AST OTG")
-                putExtra(Intent.EXTRA_TEXT, backup.toString(2))
-            }
-            startActivity(Intent.createChooser(send, "Ekspor cadangan data teknisi"))
-        } catch (e: Exception) {
-            Toast.makeText(this, "Gagal mengekspor: ${e.message}", Toast.LENGTH_LONG).show()
-        }
+    private fun showDeviceInfo() {
+        base("Informasi perangkat")
+        val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
+        val battery = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val b = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val temp = (b?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1) / 10f
+        val voltage = b?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
+        val sm = getSystemService(SENSOR_SERVICE) as android.hardware.SensorManager
+        val sensors = sm.getSensorList(android.hardware.Sensor.TYPE_ALL)
+        content.addView(card().apply {
+            addDetail("Produsen", Build.MANUFACTURER)
+            addDetail("Model", Build.MODEL)
+            addDetail("Nama perangkat", Build.DEVICE)
+            addDetail("Android", Build.VERSION.RELEASE)
+            addDetail("API", Build.VERSION.SDK_INT.toString())
+            addDetail("Build", Build.DISPLAY)
+            addDetail("Baterai", if (battery >= 0) "$battery%" else "Tidak tersedia")
+            addDetail("Suhu baterai", if (temp >= 0) "$temp °C" else "Tidak tersedia")
+            addDetail("Tegangan baterai", if (voltage >= 0) "$voltage mV" else "Tidak tersedia")
+            addDetail("Sensor terdaftar", sensors.size.toString())
+            sensors.forEach { addDetail("• ${it.name}", it.vendor) }
+        })
+        content.addView(label("Data di atas adalah ponsel teknisi yang menjalankan AST, bukan otomatis data ponsel target yang tersambung lewat OTG."))
     }
 
-    private fun card() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(15), dp(16), dp(15)); setBackgroundColor(panel) }
-    private fun label(value: String) = TextView(this).apply { text = value; textSize = 12f; setTextColor(muted) }
-    private fun sectionTitle(value: String) = TextView(this).apply { text = value; textSize = 12f; setTextColor(accent); typeface = Typeface.DEFAULT_BOLD; letterSpacing = .08f }
-    private fun detail(key: String, value: String) = TextView(this).apply { text = "$key   $value"; textSize = 12f; setTextColor(muted); setPadding(0, dp(7), 0, 0) }
-    private fun actionButton(value: String, color: Int, textColor: Int, action: () -> Unit) = Button(this).apply { text = value; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(textColor); setBackgroundColor(color); isAllCaps = false; setOnClickListener { action() } }
-    private fun marginParams(top: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = top }
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun showDiagnostics() {
+        base("Diagnosis komponen")
+        DiagnosticModule.addTo(content, this)
+    }
 
-    override fun onResume() { super.onResume(); if (::usbManager.isInitialized && ::deviceContainer.isInitialized) renderDevices() }
-    override fun onDestroy() { if (receiverRegistered) try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}; super.onDestroy() }
+    private fun showShortCircuit() {
+        base("Pencarian kerusakan komponen")
+        ComponentFaultModule.addTo(content, this)
+    }
+
+    private fun showIphone() {
+        base("Modul iPhone")
+        Iphone12ProModule.addTo(content, this)
+    }
+
+    private fun showRecovery() {
+        base("Recovery & reset resmi")
+        content.addView(card().apply {
+            addLink("Android Platform Tools (ADB / Fastboot)", "https://developer.android.com/tools/releases/platform-tools")
+            addLink("Android Flash Tool", "https://flash.android.com/")
+            addLink("Apple: update/restore iPhone", "https://support.apple.com/en-us/118106")
+            addLink("Apple: Activation Lock", "https://support.apple.com/en-us/108934")
+            addView(label("Restore dapat menghapus data. Reset tidak menghapus Activation Lock atau FRP. Gunakan prosedur resmi dan bukti kepemilikan yang sah."))
+        })
+    }
+
+    private fun showReports() {
+        base("Laporan servis")
+        val technician = edit("Nama teknisi")
+        val device = edit("Merek / model perangkat")
+        val issue = edit("Keluhan / gejala")
+        val actionTaken = edit("Pemeriksaan / tindakan")
+        val notes = edit("Catatan tambahan")
+        listOf(technician, device, issue, actionTaken, notes).forEach { content.addView(it, margin(6)) }
+        content.addView(action("SIMPAN LAPORAN") {
+            if (technician.text.isBlank() || device.text.isBlank() || issue.text.isBlank()) { toast("Isi nama teknisi, perangkat, dan keluhan."); return@action }
+            try {
+                val rows = readReports()
+                rows.put(JSONObject().apply {
+                    put("date", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date()))
+                    put("technician", technician.text.toString()); put("device", device.text.toString())
+                    put("issue", issue.text.toString()); put("action", actionTaken.text.toString()); put("notes", notes.text.toString())
+                })
+                reportFile.writeText(rows.toString(2))
+                issue.text.clear(); actionTaken.text.clear(); notes.text.clear()
+                toast("Laporan tersimpan di penyimpanan aplikasi.")
+                showReports()
+            } catch (e: Exception) { toast("Gagal menyimpan: ${e.message}") }
+        })
+        val rows = readReports()
+        content.addView(label("RIWAYAT • ${rows.length()} laporan tersimpan"))
+        for (i in rows.length() - 1 downTo 0) {
+            val row = rows.optJSONObject(i) ?: continue
+            content.addView(card().apply {
+                addView(TextView(this@MainActivity).apply { text = row.optString("device") + " • " + row.optString("date"); setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+                addView(label("Teknisi: " + row.optString("technician")))
+                addView(label("Keluhan: " + row.optString("issue")))
+                addView(label("Tindakan: " + row.optString("action")))
+                addView(label("Catatan: " + row.optString("notes")))
+            }, margin(6))
+        }
+        content.addView(action("BAGIKAN CADANGAN LAPORAN") {
+            val send = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, rows.toString(2)) }
+            startActivity(Intent.createChooser(send, "Bagikan laporan"))
+        })
+    }
+
+    private fun readReports() = try { if (reportFile.exists()) JSONArray(reportFile.readText()) else JSONArray() } catch (_: Exception) { JSONArray() }
+
+    private fun LinearLayout.addDetail(k: String, v: String) { addView(detail(k, v)) }
+    private fun LinearLayout.addLink(name: String, url: String) { addView(action(name) { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }) }
+    private fun card() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(13), dp(14), dp(13)); setBackgroundColor(panel) }
+    private fun label(s: String) = TextView(this).apply { text = s; textSize = 12f; setTextColor(muted); setPadding(0, dp(5), 0, dp(5)) }
+    private fun detail(k: String, v: String) = TextView(this).apply { text = "$k: $v"; textSize = 12f; setTextColor(muted); setPadding(0, dp(4), 0, dp(4)) }
+    private fun action(s: String, fn: () -> Unit) = Button(this).apply { text = s; isAllCaps = false; textSize = 12f; setTextColor(Color.WHITE); setBackgroundColor(accent); setOnClickListener { fn() } }
+    private fun edit(h: String) = EditText(this).apply { hint = h; setTextColor(Color.WHITE); setHintTextColor(muted); setSingleLine(false); setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(panel) }
+    private fun margin(top: Int) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) }
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    override fun onDestroy() { try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}; super.onDestroy() }
 }
