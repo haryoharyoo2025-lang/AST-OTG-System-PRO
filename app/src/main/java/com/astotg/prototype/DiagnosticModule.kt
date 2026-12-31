@@ -40,6 +40,43 @@ object DiagnosticModule {
             text = s; textSize = 12f; isAllCaps = false
             setOnClickListener { fn() }
         }
+        card.addView(label("MODE UTAMA • PENCARIAN KOMPONEN RUSAK / SHORT MOTHERBOARD"))
+        card.addView(label("Catat hasil ukur teknisi. AST tidak membaca jalur motherboard melalui OTG; hasil harus berasal dari multimeter atau bench power supply."))
+        val shortCard = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 12, 12, 12)
+            setBackgroundColor(Color.rgb(34, 46, 66))
+        }
+        fun field(hintText: String) = EditText(activity).apply {
+            hint = hintText
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            setSingleLine(true)
+            setPadding(10, 4, 10, 4)
+            setBackgroundColor(Color.rgb(48, 61, 82))
+        }
+        shortCard.addView(label("LEMBAR PENGUKURAN BOARD"))
+        val rail = field("Jalur diuji (VBAT / VBUS / VPH / 1V8 / 其他)")
+        val resistance = field("Resistansi ke ground (Ohm), baterai dilepas")
+        val diode = field("Diode mode ke ground (nilai & polaritas)")
+        val current = field("Arus bench PSU (mA) dan tegangan set")
+        val heat = field("Komponen / area yang cepat panas")
+        val symptom = field("Gejala: mati total / restart / tidak mengisi / lainnya")
+        listOf(rail, resistance, diode, current, heat, symptom).forEach {
+            shortCard.addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 7 })
+        }
+        shortCard.addView(button("ANALISIS CATATAN PENGUKURAN") {
+            val r = resistance.text.toString().trim()
+            val d = diode.text.toString().trim()
+            val i = current.text.toString().trim()
+            val h = heat.text.toString().trim()
+            val summary = "Jalur: ${rail.text}\nResistansi: ${if (r.isBlank()) "belum diukur" else r}\nDiode mode: ${if (d.isBlank()) "belum diukur" else d}\nArus PSU: ${if (i.isBlank()) "belum diukur" else i}\nArea panas: ${if (h.isBlank()) "belum diketahui" else h}\nGejala: ${symptom.text}\n\nTINDAK LANJUT: bandingkan resistansi dan diode mode dengan board normal model yang sama serta skema board. Nilai rendah saja tidak otomatis berarti short; beberapa jalur memang ber-resistansi rendah. Jika ada komponen panas, isolasi dan telusuri jalur terkait sebelum menyimpulkan IC rusak."
+            setResult(summary)
+            AlertDialog.Builder(activity).setTitle("Catatan diagnosis board").setMessage(summary).setPositiveButton("TUTUP", null).show()
+        })
+        card.addView(shortCard)
+        card.addView(button("URUTAN PENCARIAN SHORT / KONSLET") { shortCircuitGuide(activity) })
         card.addView(label("PEMERIKSAAN KOMPONEN • jalankan pada HP yang sedang diuji"))
         card.addView(label("Tes ini mengumpulkan hasil pemeriksaan dasar. Status 'perlu dicek' bukan bukti komponen pasti rusak."))
         status = label("HASIL: belum ada tes dijalankan")
