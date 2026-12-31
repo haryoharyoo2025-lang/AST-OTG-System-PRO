@@ -75,11 +75,9 @@ class MainActivity : Activity() {
             })
             addView(label("Pilih modul pemeriksaan. Setiap modul menjelaskan sumber data dan batas kemampuan agar hasil tidak diklaim sebagai kerusakan tanpa pengujian nyata."))
         }, margin(8))
-        menu("Deteksi perangkat USB / OTG", "Lihat perangkat USB yang terhubung dan status izin akses.", "usb") { showUsb() }
+        menu("Identifikasi HP target melalui OTG", "Periksa koneksi dan identitas USB perangkat target yang disambungkan.", "usb") { showUsb() }
         menu("Remote diagnostic Android target", "Periksa kesiapan ADB target melalui OTG dan status interface USB.", "phone") { showRemoteAccess() }
-        menu("Informasi HP teknisi", "Baca model Android, baterai, suhu, tegangan, dan sensor HP ini.", "phone") { showDeviceInfo() }
-        menu("Tes diagnostik perangkat", "Jalankan tes yang tersedia pada HP Android yang menjalankan aplikasi.", "diag") { showDiagnostics() }
-        menu("Analisis kerusakan komponen", "Pilih gejala dan catat hasil ukur board untuk analisis kandidat kerusakan.", "short") { showShortCircuit() }
+        menu("Diagnosis komponen HP target", "Catat hasil pengukuran board target dan lihat panduan pemeriksaan komponen.", "short") { showShortCircuit() }
         menu("Workbench iPhone 12 Pro", "Catatan kasus, recovery resmi, dan pemeriksaan Activation Lock.", "iphone") { showIphone() }
         menu("Recovery dan reset resmi", "Buka prosedur resmi Android dan Apple.", "recovery") { showRecovery() }
         menu("Laporan servis", "Buat dan simpan catatan pemeriksaan perangkat.", "log") { showReports() }
