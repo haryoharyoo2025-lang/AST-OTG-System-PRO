@@ -201,6 +201,7 @@ class MainActivity : Activity() {
         recoveryCard.addView(label("AST tidak memasang alat pihak ketiga, tidak menjanjikan bypass FRP/iCloud/Activation Lock, dan tidak menghapus pengamanan akun. Untuk perangkat terkunci, gunakan pemulihan akun atau bukti kepemilikan melalui layanan resmi."))
         root.addView(recoveryCard, marginParams(10))
         root.addView(label("Catatan Android: versi ini menyediakan deteksi USB dan izin akses. ADB/Fastboot, Recovery, flashing, serta pemulihan firmware Android lanjutan belum tersedia."), marginParams(8))
+        Iphone12ProModule.addTo(root, this)
         setContentView(scroll)
     }
 
