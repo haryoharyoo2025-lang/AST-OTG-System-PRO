@@ -102,6 +102,20 @@ object Iphone12ProModule {
                 }
                 .show()
         })
+        card.addView(button(activity, "RESTORE PABRIK • HAPUS SELURUH DATA") {
+            AlertDialog.Builder(activity)
+                .setTitle("Konfirmasi penghapusan data")
+                .setMessage(
+                    "PERINGATAN: Restore pabrik akan menghapus data dan pengaturan pada iPhone. Pastikan pemilik perangkat menyetujui penghapusan dan data penting sudah dicadangkan.\\n\\n" +
+                    "Proses restore resmi iPhone 12 Pro harus dilakukan melalui Mac (Finder) atau PC Windows (Apple Devices/iTunes) dengan kabel data. AST yang berjalan di Android tidak dapat menjalankan restore iPhone secara langsung.\\n\\n" +
+                    "PENTING: Setelah data dihapus, Activation Lock tetap aktif bila Find My/iCloud masih terikat. iPhone dapat tetap meminta Apple Account pemilik sebelumnya. Restore bukan bypass kunci aktivasi."
+                )
+                .setNegativeButton("BATAL", null)
+                .setPositiveButton("BUKA PANDUAN RESTORE RESMI") { _, _ ->
+                    open(activity, "https://support.apple.com/en-us/118106")
+                }
+                .show()
+        })
         card.addView(button(activity, "APPLE SUPPORT • ACTIVATION LOCK") {
             open(activity, "https://support.apple.com/en-us/108934")
         })
