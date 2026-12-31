@@ -176,6 +176,20 @@ object DiagnosticModule {
         }
     }
 
+    private fun shortCircuitGuide(a: Activity) {
+        val msg = "PANDUAN PEMERIKSAAN SHORT / KONSLET\\n\\n" +
+            "1. Matikan perangkat dan lepaskan baterai atau sumber daya jika memungkinkan. Jangan mengukur resistansi pada rangkaian yang masih bertegangan.\\n\\n" +
+            "2. Periksa visual: korosi, bekas cairan, komponen retak, solder menjembatani pin, dan konektor rusak.\\n\\n" +
+            "3. Dengan multimeter, ukur resistansi ke ground pada jalur yang dicurigai. Catat polaritas dan kondisi board. Bandingkan dengan board normal model yang sama atau skema yang valid.\\n\\n" +
+            "4. Gunakan diode mode untuk membandingkan pembacaan jalur. Nilai rendah tidak otomatis berarti short; beberapa jalur memang berimpedansi rendah.\\n\\n" +
+            "5. Bench power supply hanya boleh digunakan teknisi berpengalaman dengan tegangan, batas arus, dan polaritas sesuai spesifikasi model. Jangan menyuntik tegangan sembarang ke jalur.\\n\\n" +
+            "6. Jika ditemukan titik panas, hentikan pengujian dan telusuri jalur serta komponen terkait sebelum menyimpulkan IC rusak.\\n\\n" +
+            "Catatan: AST hanya menyediakan panduan dan lembar pencatatan. Aplikasi tidak dapat mendeteksi short motherboard secara langsung melalui OTG."
+        AlertDialog.Builder(a).setTitle("Urutan pencarian short").setMessage(msg)
+            .setPositiveButton("TUTUP", null).show()
+        setResult("Panduan pencarian short dibuka. Lakukan pengukuran sesuai prosedur teknisi.")
+    }
+
     private fun setResult(s: String) { status?.text = "HASIL TES TERAKHIR:\n$s" }
 
     private fun showDeviceInfo(a: Activity) {
