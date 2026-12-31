@@ -117,6 +117,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(8) })
         repairCard.addView(label("ADB/Fastboot dan flashing firmware lanjutan umumnya memerlukan komputer, driver, firmware yang tepat, serta perangkat yang mendukung mode tersebut. Jangan melakukan unlock bootloader atau reset jika data pemilik harus dipertahankan."))
         root.addView(repairCard, marginParams(10))
+        DiagnosticModule.addTo(root, this)
 
         root.addView(sectionTitle("FOLDER DATA TEKNISI • OFFLINE"), marginParams(24))
         val dataCard = card()
