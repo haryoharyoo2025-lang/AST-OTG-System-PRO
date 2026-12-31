@@ -57,7 +57,7 @@ object DiagnosticModule {
             setBackgroundColor(Color.rgb(48, 61, 82))
         }
         shortCard.addView(label("LEMBAR PENGUKURAN BOARD"))
-        val rail = field("Jalur diuji (VBAT / VBUS / VPH / 1V8 / 其他)")
+        val rail = field("Jalur diuji (VBAT / VBUS / VPH / 1V8 / lainnya)")
         val resistance = field("Resistansi ke ground (Ohm), baterai dilepas")
         val diode = field("Diode mode ke ground (nilai & polaritas)")
         val current = field("Arus bench PSU (mA) dan tegangan set")
