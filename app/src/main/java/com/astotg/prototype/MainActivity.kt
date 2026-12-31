@@ -162,9 +162,8 @@ class MainActivity : Activity() {
     }
 
     private fun showShortCircuit() {
-        base("Pemeriksaan short / konslet")
-        content.addView(label("Isi hasil pengukuran menggunakan multimeter atau bench power supply. Aplikasi tidak dapat mengukur jalur motherboard hanya dengan kabel OTG."))
-        DiagnosticModule.addTo(content, this)
+        base("Pencarian kerusakan komponen")
+        ComponentFaultModule.addTo(content, this)
     }
 
     private fun showIphone() {
