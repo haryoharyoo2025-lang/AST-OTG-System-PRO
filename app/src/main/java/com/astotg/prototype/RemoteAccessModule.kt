@@ -69,7 +69,7 @@ object RemoteAccessModule {
             devices.forEachIndexed { index, device ->
                 val adb = hasAdbInterface(device)
                 result.addView(label(
-                    "Target kandidat ${index + 1}\nVID: %04X • PID: %04X\nNama USB: ${device.deviceName}\nInterface ADB: ${if (adb) "TERDETEKSI" else "tidak terdeteksi"}\nIzin USB: ${if (usb.hasPermission(device)) "diberikan" else "belum diberikan"}",
+                    "Target kandidat ${index + 1}\nVID: 0x%04X • PID: 0x%04X\nNama USB: ${device.deviceName}\nInterface ADB: ${if (adb) "TERDETEKSI" else "tidak terdeteksi"}\nIzin USB: ${if (usb.hasPermission(device)) "diberikan" else "belum diberikan"}",
                     if (adb) 0xFF31BEA4.toInt() else 0xFFFFC16B.toInt()
                 ))
                 if (!usb.hasPermission(device)) {
