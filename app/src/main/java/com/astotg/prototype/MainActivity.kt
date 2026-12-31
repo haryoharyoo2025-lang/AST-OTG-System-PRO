@@ -37,9 +37,10 @@ class MainActivity : Activity() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action == usbPermission) {
                     val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                    toast(if (granted) "Izin USB diberikan. Buka menu Koneksi OTG untuk melihat perangkat." else "Izin USB ditolak.")
-                } else if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) toast("Perangkat USB tersambung.")
-                else if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) toast("Perangkat USB dilepas.")
+                    toast(if (granted) "Izin USB target diberikan." else "Izin USB target ditolak.")
+                    showUsb()
+                } else if (intent.action == UsbManager.ACTION_USB_DEVICE_ATTACHED) { toast("HP target tersambung melalui OTG."); showUsb() }
+                else if (intent.action == UsbManager.ACTION_USB_DEVICE_DETACHED) { toast("HP target dilepas."); showUsb() }
             }
         }
         val filter = IntentFilter().apply { addAction(usbPermission); addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED); addAction(UsbManager.ACTION_USB_DEVICE_DETACHED) }
@@ -64,23 +65,10 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        base("Developer & QA Dashboard")
-        content.addView(card().apply {
-            addView(TextView(this@MainActivity).apply {
-                text = "AST OTG SYSTEM PRO"
-                textSize = 24f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-            })
-            addView(label("BUILD • RUNTIME TEST • USB HOST • ERROR CHECK"))
-            addView(label("Dashboard pengembangan. Tidak menampilkan halaman panduan atau klaim diagnosis otomatis."))
-        })
-        menu("PENGUJIAN APLIKASI", "Self-test runtime, penyimpanan, JSON, permission, dan USB host.", "diag") { showDeveloperTests() }
-        menu("USB HOST TEST", "Deteksi perangkat USB, interface, endpoint, dan status izin.", "usb") { showUsb() }
-        menu("INFORMASI RUNTIME", "Versi Android, model host, baterai, suhu, tegangan, dan sensor.", "phone") { showDeviceInfo() }
+        showUsb()
     }
 
-    private fun showDeveloperTests() {
+    private fun showDeveloperTests() {    private fun showDeveloperTests() {
         base("Pengujian aplikasi")
         DeveloperTestModule.addTo(content, this)
     }
@@ -101,9 +89,9 @@ class MainActivity : Activity() {
     }
 
     private fun showUsb() {
-        base("Koneksi OTG & USB")
-        content.addView(label("Daftar ini menunjukkan perangkat yang terdeteksi oleh Android host. Untuk membaca isi ponsel Android diperlukan mode transfer file/MTP atau ADB yang diizinkan; izin USB saja tidak membuka seluruh data."))
-        content.addView(action("PINDAI ULANG USB") { renderUsb() })
+        base("DATA HP TARGET • OTG")
+        content.addView(label("Hubungkan HP target melalui kabel OTG. Halaman ini hanya menampilkan data dari perangkat USB yang terhubung; tidak membaca spesifikasi HP teknisi."))
+        content.addView(action("PINDAI ULANG HP TARGET") { renderUsb() })
         renderUsb()
     }
 
@@ -111,26 +99,44 @@ class MainActivity : Activity() {
         while (content.childCount > 2) content.removeViewAt(2)
         val devices = usb.deviceList.values.toList()
         content.addView(card().apply {
-            addView(label("STATUS: ${devices.size} perangkat USB terdeteksi"))
-            if (devices.isEmpty()) addView(label("Belum ada perangkat. Pastikan ponsel target menyala, kabel mendukung data, adapter OTG aktif, dan perangkat mengizinkan koneksi."))
+            addView(TextView(this@MainActivity).apply {
+                text = if (devices.isEmpty()) "HP TARGET BELUM TERDETEKSI" else "HP TARGET TERDETEKSI"
+                textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(if (devices.isEmpty()) Color.rgb(255, 190, 90) else accent)
+            })
+            addView(label(if (devices.isEmpty()) "Tidak ada perangkat USB yang terdeteksi. Periksa OTG, kabel data, daya HP target, dan apakah port USB target merespons." else "Jumlah perangkat USB: ${devices.size}. Data berikut berasal dari perangkat yang terdeteksi melalui USB."))
         }, margin(8))
         devices.forEachIndexed { index, d ->
             content.addView(card().apply {
-                addView(TextView(this@MainActivity).apply { text = "PERANGKAT ${index + 1} • ${d.deviceName}"; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+                addView(TextView(this@MainActivity).apply { text = "DATA TARGET ${index + 1}"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+                addView(detail("Nama USB", d.deviceName))
                 addView(detail("Vendor ID", "0x%04X".format(d.vendorId)))
                 addView(detail("Product ID", "0x%04X".format(d.productId)))
-                addView(detail("Class / Subclass / Protocol", "${d.deviceClass} / ${d.deviceSubclass} / ${d.deviceProtocol}"))
-                addView(detail("Interface", d.interfaceCount.toString()))
+                addView(detail("Kelas perangkat", d.deviceClass.toString()))
+                addView(detail("Subclass / Protocol", "${d.deviceSubclass} / ${d.deviceProtocol}"))
+                addView(detail("Jumlah interface", d.interfaceCount.toString()))
                 for (i in 0 until d.interfaceCount) {
                     val intf = d.getInterface(i)
-                    addView(detail("Interface ${i + 1}", "Class ${intf.interfaceClass}, subclass ${intf.interfaceSubclass}, endpoint ${intf.endpointCount}"))
+                    addView(detail("Interface ${i + 1}", "Class ${intf.interfaceClass}, subclass ${intf.interfaceSubclass}, protocol ${intf.interfaceProtocol}, endpoint ${intf.endpointCount}"))
+                    for (j in 0 until intf.endpointCount) {
+                        val ep = intf.getEndpoint(j)
+                        addView(detail("Endpoint ${i + 1}.${j + 1}", "Alamat ${ep.address}, arah ${if (ep.direction == 128) "IN" else "OUT"}, tipe ${ep.type}, max paket ${ep.maxPacketSize}"))
+                    }
                 }
-                addView(action(if (usb.hasPermission(d)) "IZIN USB SUDAH AKTIF" else "MINTA IZIN AKSES USB") { requestUsb(d) })
+                val permitted = usb.hasPermission(d)
+                addView(detail("Izin akses USB", if (permitted) "DISETUJUI" else "BELUM DISETUJUI"))
+                if (permitted) {
+                    val identity = try { d.serialNumber ?: "Tidak disediakan perangkat" } catch (_: SecurityException) { "Tidak diizinkan oleh perangkat" }
+                    addView(detail("Nomor seri USB", identity))
+                }
+                addView(label("BATAS PEMBACAAN: USB terdeteksi tidak otomatis membuka data internal HP. Model pemasaran, versi Android/iOS, baterai, log kerusakan, kamera, layar, dan sensor belum dapat dibaca tanpa protokol target yang sesuai (misalnya ADB yang diaktifkan dan diotorisasi, atau protokol diagnostik pabrikan)."))
+                addView(action(if (permitted) "IZIN USB SUDAH AKTIF" else "IZINKAN AKSES USB") { requestUsb(d) })
             }, margin(8))
         }
+        content.addView(label("HASIL DIAGNOSTIK KOMPONEN: Belum ada hasil uji komponen. Pemeriksaan layar, kamera, mikrofon, speaker, baterai, dan kerusakan jalur mesin memerlukan dukungan protokol/perangkat uji yang sesuai. Aplikasi tidak akan menandai komponen rusak hanya dari VID/PID."), margin(8))
     }
 
-    private fun requestUsb(d: UsbDevice) {
+    private fun requestUsb(d: UsbDevice)    private fun requestUsb(d: UsbDevice) {
         if (usb.hasPermission(d)) { toast("Izin sudah diberikan."); return }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val pi = PendingIntent.getBroadcast(this, d.deviceId, Intent(usbPermission).setPackage(packageName), flags)
