@@ -64,19 +64,25 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        base("Dashboard teknisi")
+        base("Developer & QA Dashboard")
         content.addView(card().apply {
-            addView(TextView(this@MainActivity).apply { text = "AST OTG SYSTEM PRO"; textSize = 25f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.WHITE) })
-            addView(label("Pusat pemeriksaan perangkat, koneksi USB, tes komponen, dan laporan servis. Pilih salah satu menu di bawah."))
-            addView(label("Catatan: akses data perangkat bergantung pada kondisi ponsel, izin, mode USB, dan protokol yang didukung."))
+            addView(TextView(this@MainActivity).apply {
+                text = "AST OTG SYSTEM PRO"
+                textSize = 24f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            })
+            addView(label("BUILD • RUNTIME TEST • USB HOST • ERROR CHECK"))
+            addView(label("Dashboard pengembangan. Tidak menampilkan halaman panduan atau klaim diagnosis otomatis."))
         })
-        menu("KONEKSI OTG & DATA USB", "Deteksi perangkat, identitas USB, antarmuka, dan izin akses.", "usb") { showUsb() }
-        menu("INFORMASI PONSEL TEKNISI", "Baca model Android, baterai, suhu, tegangan, dan sensor ponsel ini.", "phone") { showDeviceInfo() }
-        menu("DIAGNOSIS KOMPONEN", "Tes layar, kamera, mikrofon, speaker, dan pemeriksaan motherboard.", "diag") { showDiagnostics() }
-        menu("PENCARIAN SHORT / KONSLET", "Lembar ukur jalur, resistansi, diode mode, arus, dan titik panas.", "short") { showShortCircuit() }
-        menu("MODUL IPHONE", "Pemeriksaan USB dan panduan pemulihan resmi iPhone.", "iphone") { showIphone() }
-        menu("RECOVERY & RESET", "Panduan resmi Android dan Apple. Tidak ada bypass keamanan akun.", "recovery") { showRecovery() }
-        menu("LAPORAN SERVIS", "Simpan, lihat, dan bagikan catatan pemeriksaan.", "reports") { showReports() }
+        menu("PENGUJIAN APLIKASI", "Self-test runtime, penyimpanan, JSON, permission, dan USB host.", "diag") { showDeveloperTests() }
+        menu("USB HOST TEST", "Deteksi perangkat USB, interface, endpoint, dan status izin.", "usb") { showUsb() }
+        menu("INFORMASI RUNTIME", "Versi Android, model host, baterai, suhu, tegangan, dan sensor.", "phone") { showDeviceInfo() }
+    }
+
+    private fun showDeveloperTests() {
+        base("Pengujian aplikasi")
+        DeveloperTestModule.addTo(content, this)
     }
 
     private fun menu(title: String, desc: String, icon: String, action: () -> Unit) {
