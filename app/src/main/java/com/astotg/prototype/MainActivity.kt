@@ -107,7 +107,7 @@ class MainActivity : Activity() {
 
     private fun showUsb() {
         base("DATA HP TARGET • OTG")
-        content.addView(label("Hubungkan HP target melalui kabel OTG. Halaman ini hanya menampilkan data dari perangkat USB yang terhubung; tidak membaca spesifikasi HP teknisi."))
+        content.addView(label("PEMERIKSAAN KONEKSI USB. Daftar di bawah menunjukkan perangkat USB yang dikenali Android host. Ini belum membuktikan perangkat tersebut adalah HP target dan belum berarti data internalnya dapat dibaca. Untuk Android target diperlukan ADB yang diaktifkan serta otorisasi RSA pada target; iPhone tidak menyediakan akses diagnostik umum melalui USB dari aplikasi Android."))
         content.addView(action("PINDAI ULANG HP TARGET") { renderUsb() })
         renderUsb()
     }
@@ -117,15 +117,15 @@ class MainActivity : Activity() {
         val devices = usb.deviceList.values.toList()
         content.addView(card().apply {
             addView(TextView(this@MainActivity).apply {
-                text = if (devices.isEmpty()) "HP TARGET BELUM TERDETEKSI" else "HP TARGET TERDETEKSI"
+                text = if (devices.isEmpty()) "PERANGKAT USB BELUM TERDETEKSI" else "PERANGKAT USB TERDETEKSI"
                 textSize = 15f; typeface = Typeface.DEFAULT_BOLD
                 setTextColor(if (devices.isEmpty()) Color.rgb(255, 190, 90) else accent)
             })
-            addView(label(if (devices.isEmpty()) "Tidak ada perangkat USB yang terdeteksi. Periksa OTG, kabel data, daya HP target, dan apakah port USB target merespons." else "Jumlah perangkat USB: ${devices.size}. Data berikut berasal dari perangkat yang terdeteksi melalui USB."))
+            addView(label(if (devices.isEmpty()) "Tidak ada perangkat USB yang terdeteksi. Periksa OTG, kabel data, daya HP target, dan apakah port USB target merespons." else "Jumlah perangkat USB: ${devices.size}. Identitas perangkat belum tentu identitas model HP target."))
         }, margin(8))
         devices.forEachIndexed { index, d ->
             content.addView(card().apply {
-                addView(TextView(this@MainActivity).apply { text = "DATA TARGET ${index + 1}"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
+                addView(TextView(this@MainActivity).apply { text = "PERANGKAT USB ${index + 1}"; textSize = 14f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD })
                 addView(detail("Nama USB", d.deviceName))
                 addView(detail("Vendor ID", "0x%04X".format(d.vendorId)))
                 addView(detail("Product ID", "0x%04X".format(d.productId)))
