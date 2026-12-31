@@ -65,7 +65,24 @@ class MainActivity : Activity() {
     }
 
     private fun showHome() {
-        showUsb()
+        base("AST TECHNICIAN PRO • MENU UTAMA")
+        content.addView(card().apply {
+            addView(TextView(this@MainActivity).apply {
+                text = "PUSAT DIAGNOSTIK TEKNISI"
+                textSize = 18f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            })
+            addView(label("Pilih modul pemeriksaan. Setiap modul menjelaskan sumber data dan batas kemampuan agar hasil tidak diklaim sebagai kerusakan tanpa pengujian nyata."))
+        }, margin(8))
+        menu("Deteksi perangkat USB / OTG", "Lihat perangkat USB yang terhubung dan status izin akses.", "usb") { showUsb() }
+        menu("Informasi HP teknisi", "Baca model Android, baterai, suhu, tegangan, dan sensor HP ini.", "phone") { showDeviceInfo() }
+        menu("Tes diagnostik perangkat", "Jalankan tes yang tersedia pada HP Android yang menjalankan aplikasi.", "diag") { showDiagnostics() }
+        menu("Analisis kerusakan komponen", "Pilih gejala dan catat hasil ukur board untuk analisis kandidat kerusakan.", "short") { showShortCircuit() }
+        menu("Workbench iPhone 12 Pro", "Catatan kasus, recovery resmi, dan pemeriksaan Activation Lock.", "iphone") { showIphone() }
+        menu("Recovery dan reset resmi", "Buka prosedur resmi Android dan Apple.", "recovery") { showRecovery() }
+        menu("Laporan servis", "Buat dan simpan catatan pemeriksaan perangkat.", "log") { showReports() }
+        menu("Pengujian aplikasi", "Jalankan self-test fungsi internal AST.", "diag") { showDeveloperTests() }
     }
 
     private fun showDeveloperTests() {
