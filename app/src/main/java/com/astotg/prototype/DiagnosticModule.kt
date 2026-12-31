@@ -82,8 +82,7 @@ object DiagnosticModule {
         layout.addView(points)
         layout.addView(Button(a).apply { text = "SELESAI TES"; setOnClickListener {
             setResult("Tes layar dilakukan manual. Jika ada area tidak merespons/artefak visual, curigai panel, digitizer, konektor fleksibel, atau jalur display; perlu pemeriksaan lanjutan.")
-            (a as? MainActivity)?.let { it.setContentView(it.window.decorView) }
-            a.finish()
+            title.text = "TES SELESAI. Tutup jendela ini untuk kembali ke menu AST."
         } })
         var taps = 0
         layout.setOnTouchListener { _, e ->
