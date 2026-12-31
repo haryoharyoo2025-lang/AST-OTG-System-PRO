@@ -78,16 +78,9 @@ object DiagnosticModule {
         card.addView(shortCard)
         card.addView(button("URUTAN PENCARIAN SHORT / KONSLET") { shortCircuitGuide(activity) })
         addComponentGallery(card, activity)
-        card.addView(label("PEMERIKSAAN KOMPONEN • jalankan pada HP yang sedang diuji"))
-        card.addView(label("Tes ini mengumpulkan hasil pemeriksaan dasar. Status 'perlu dicek' bukan bukti komponen pasti rusak."))
-        status = label("HASIL: belum ada tes dijalankan")
-        card.addView(status)
-        card.addView(button("INFO PERANGKAT, BATERAI & SENSOR") { showDeviceInfo(activity) })
-        card.addView(button("TES LAYAR & SENTUH") { screenTest(activity) })
-        card.addView(button("TES KAMERA DEPAN / BELAKANG") { cameraTest(activity) })
-        card.addView(button("TES MIKROFON") { microphoneTest(activity) })
-        card.addView(button("TES SPEAKER") { speakerTest(activity) })
-        card.addView(button("PANDUAN TOMBOL, PORT & MESIN / MOTHERBOARD") { boardGuide(activity) })
+        card.addView(label(
+            "PEMERIKSAAN HP TARGET: tes layar, kamera, mikrofon, speaker, baterai, dan sensor yang sebelumnya tersedia di aplikasi ini berjalan pada HP teknisi (perangkat host), bukan otomatis pada HP yang tersambung lewat OTG. Tombol-tombol tersebut sengaja tidak ditampilkan di diagnosis target agar hasil tidak salah atribusi. Tes target akan aktif setelah protokol komunikasi target benar-benar tersedia."
+        ))
         root.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 18 })
     }
 
