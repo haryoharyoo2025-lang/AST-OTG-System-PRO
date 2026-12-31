@@ -1,11 +1,27 @@
-name: Build Android APK
+name: Build AST Technician Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - main
+      - feature/ast-windows-iphone-diagnostics
+    paths:
+      - 'app/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/android-apk.yml'
   pull_request:
-    branches: [ "main" ]
+    branches:
+      - main
+    paths:
+      - 'app/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -22,11 +38,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK
+      - name: Build Android debug APK
         run: gradle --no-daemon :app:assembleDebug
-      - name: Upload APK artifact
+      - name: Verify APK output
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: AST-OTG-System-PRO-debug-apk
+          name: AST-Technician-PRO-Android-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
