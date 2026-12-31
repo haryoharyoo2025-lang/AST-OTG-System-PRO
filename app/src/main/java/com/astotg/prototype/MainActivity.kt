@@ -102,7 +102,6 @@ class MainActivity : Activity() {
     }
 
     private fun renderUsb() {
-        val keep = content.childrenCount
         while (content.childCount > 2) content.removeViewAt(2)
         val devices = usb.deviceList.values.toList()
         content.addView(card().apply {
