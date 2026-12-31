@@ -68,6 +68,7 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         buildUi()
+        refreshSavedReports()
         registerUsbReceiver()
         addLog("AST OTG siap. Sambungkan perangkat melalui kabel/adapter OTG.")
         renderDevices()
@@ -177,8 +178,38 @@ class MainActivity : Activity() {
         })
         iphoneCard.addView(label("Batasan: Android OTG tidak dapat menggantikan Finder/Apple Devices untuk restore resmi iPhone. Modul ini tidak membuka Activation Lock/iCloud, passcode, atau akun."), marginParams(12))
         root.addView(iphoneCard, marginParams(10))
+
+        // Pusat alat resmi: aplikasi desktop dibuka melalui browser dan dijalankan di komputer.
+        root.addView(sectionTitle("PUSAT RECOVERY & ALAT RESMI"), marginParams(26))
+        val recoveryCard = card()
+        recoveryCard.addView(label("Pilih alat sesuai perangkat. Tautan berikut menuju sumber resmi dan gratis. ADB/Fastboot serta proses flashing dijalankan pada komputer, bukan dipasang atau dijalankan langsung di HP teknisi ini."))
+        recoveryCard.addView(actionButton("ANDROID SDK PLATFORM-TOOLS (ADB / FASTBOOT)", accent, bg) {
+            openOfficialPage("https://developer.android.com/tools/releases/platform-tools")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
+        recoveryCard.addView(label("Unduh paket sesuai Windows, macOS, atau Linux pada komputer teknisi. Fastboot hanya bekerja pada perangkat, mode, dan bootloader yang mendukung. Membuka kunci bootloader dapat menghapus seluruh data."))
+        recoveryCard.addView(actionButton("ANDROID FLASH TOOL (PERANGKAT DIDUKUNG)", panel, Color.WHITE) {
+            openOfficialPage("https://flash.android.com/")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
+        recoveryCard.addView(label("Layanan Google ini berbasis browser komputer dan hanya mendukung perangkat tertentu. Periksa kompatibilitas dan buat cadangan sebelum flashing."))
+        recoveryCard.addView(actionButton("PANDUAN RECOVERY / RESTORE IPHONE", panel, Color.WHITE) {
+            openOfficialPage("https://support.apple.com/en-us/118106")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
+        recoveryCard.addView(label("Restore iPhone resmi memerlukan Mac dengan Finder atau PC Windows dengan Apple Devices. Restore dapat menghapus data."))
+        recoveryCard.addView(actionButton("PANDUAN RESET IPHONE RESMI", panel, Color.WHITE) {
+            openOfficialPage("https://support.apple.com/en-us/118430")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) })
+        recoveryCard.addView(label("AST tidak memasang alat pihak ketiga, tidak menjanjikan bypass FRP/iCloud/Activation Lock, dan tidak menghapus pengamanan akun. Untuk perangkat terkunci, gunakan pemulihan akun atau bukti kepemilikan melalui layanan resmi."))
+        root.addView(recoveryCard, marginParams(10))
         root.addView(label("Catatan Android: versi ini menyediakan deteksi USB dan izin akses. ADB/Fastboot, Recovery, flashing, serta pemulihan firmware Android lanjutan belum tersedia."), marginParams(8))
         setContentView(scroll)
+    }
+
+    private fun openOfficialPage(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Tidak dapat membuka halaman resmi: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun renderDevices() {
