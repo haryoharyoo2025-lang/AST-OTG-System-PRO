@@ -77,6 +77,7 @@ object DiagnosticModule {
         })
         card.addView(shortCard)
         card.addView(button("URUTAN PENCARIAN SHORT / KONSLET") { shortCircuitGuide(activity) })
+        addComponentGallery(card, activity)
         card.addView(label("PEMERIKSAAN KOMPONEN • jalankan pada HP yang sedang diuji"))
         card.addView(label("Tes ini mengumpulkan hasil pemeriksaan dasar. Status 'perlu dicek' bukan bukti komponen pasti rusak."))
         status = label("HASIL: belum ada tes dijalankan")
@@ -88,6 +89,91 @@ object DiagnosticModule {
         card.addView(button("TES SPEAKER") { speakerTest(activity) })
         card.addView(button("PANDUAN TOMBOL, PORT & MESIN / MOTHERBOARD") { boardGuide(activity) })
         root.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 18 })
+    }
+
+
+    private fun addComponentGallery(parent: LinearLayout, a: Activity) {
+        val heading = TextView(a).apply {
+            text = "GALERI VISUAL KOMPONEN & KERUSAKAN"
+            textSize = 16f; setTextColor(Color.WHITE); setPadding(0, 18, 0, 8)
+        }
+        parent.addView(heading)
+        val intro = TextView(a).apply {
+            text = "Contoh foto referensi untuk membandingkan kondisi fisik. Foto contoh tidak memastikan kerusakan pada board yang sedang diperiksa."
+            textSize = 12f; setTextColor(Color.LTGRAY); setPadding(0, 0, 0, 8)
+        }
+        parent.addView(intro)
+
+        data class PhotoGuide(val title: String, val detail: String, val url: String, val credit: String)
+        val guides = listOf(
+            PhotoGuide(
+                "Kapasitor menggembung / bocor",
+                "Perhatikan bagian atas yang menonjol, retak, atau ada residu. Periksa juga ESR dan hubungan ke ground; bentuk fisik saja bukan satu-satunya tes.",
+                "https://commons.wikimedia.org/wiki/Special:FilePath/Defekte_Kondensatoren.jpg?width=900",
+                "Foto: Wikimedia Commons • Defekte Kondensatoren • CC BY-SA 2.0 DE / GFDL / FAL"
+            ),
+            PhotoGuide(
+                "Kapasitor pecah akibat panas",
+                "Retak atau pecah dapat menandakan tekanan/panas berlebih. Cari penyebab pada jalur dan komponen terkait sebelum mengganti.",
+                "https://commons.wikimedia.org/wiki/Special:FilePath/Blown_up_electrolytic_capacitor_20240830_201524.jpg?width=900",
+                "Foto: IMG 4512 / Wikimedia Commons • CC0 1.0"
+            ),
+            PhotoGuide(
+                "Motherboard dengan kapasitor rusak",
+                "Contoh beberapa kapasitor yang menggembung atau mengeluarkan residu. Pada ponsel, bentuk komponen berbeda dan perlu pembesaran mikroskop.",
+                "https://commons.wikimedia.org/wiki/Special:FilePath/Motherboard_defective_capacitors.jpg?width=900",
+                "Foto: Gms / Wikimedia Commons • CC BY-SA 3.0"
+            )
+        )
+
+        for (guide in guides) {
+            val item = LinearLayout(a).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(10, 10, 10, 10)
+                setBackgroundColor(Color.rgb(34, 46, 66))
+            }
+            val title = TextView(a).apply {
+                text = guide.title; textSize = 14f; setTextColor(Color.WHITE)
+            }
+            val photo = ImageView(a).apply {
+                setBackgroundColor(Color.rgb(18, 25, 38))
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                contentDescription = guide.title
+                adjustViewBounds = true
+                minimumHeight = (170 * a.resources.displayMetrics.density).toInt()
+            }
+            val description = TextView(a).apply {
+                text = guide.detail; textSize = 12f; setTextColor(Color.LTGRAY)
+                setPadding(0, 7, 0, 5)
+            }
+            val credit = TextView(a).apply {
+                text = guide.credit + " • Gambar dimuat dari Wikimedia Commons (perlu internet)."
+                textSize = 10f; setTextColor(Color.rgb(150, 170, 195))
+            }
+            item.addView(title)
+            item.addView(photo, LinearLayout.LayoutParams(-1, (190 * a.resources.displayMetrics.density).toInt()).apply { topMargin = 8 })
+            item.addView(description)
+            item.addView(credit)
+            parent.addView(item, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = 8 })
+
+            Thread {
+                try {
+                    val connection = java.net.URL(guide.url).openConnection()
+                    connection.connectTimeout = 10000
+                    connection.readTimeout = 15000
+                    connection.setRequestProperty("User-Agent", "AST-OTG-System-PRO/1.0")
+                    connection.connect()
+                    val bitmap = connection.getInputStream().use { android.graphics.BitmapFactory.decodeStream(it) }
+                    if (bitmap != null) a.runOnUiThread { photo.setImageBitmap(bitmap) }
+                } catch (_: Exception) {
+                    a.runOnUiThread {
+                        photo.setImageDrawable(null)
+                        photo.setBackgroundColor(Color.rgb(65, 45, 45))
+                        photo.contentDescription = "Foto gagal dimuat. Periksa koneksi internet."
+                    }
+                }
+            }.start()
+        }
     }
 
     private fun setResult(s: String) { status?.text = "HASIL TES TERAKHIR:\n$s" }
