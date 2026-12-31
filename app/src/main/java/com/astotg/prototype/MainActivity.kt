@@ -29,7 +29,6 @@ class MainActivity : Activity() {
     private val accent = Color.rgb(49, 190, 164)
     private val muted = Color.rgb(165, 180, 200)
     private var receiverRegistered = false
-    private val clientApkPickerCode = 4102
     private lateinit var techNameInput: EditText
     private lateinit var customerDeviceInput: EditText
     private lateinit var issueInput: EditText
@@ -101,20 +100,23 @@ class MainActivity : Activity() {
         logCard.addView(logText); root.addView(logCard, marginParams(10))
 
 
-        root.addView(sectionTitle("UNIVERSAL APP TRANSFER • APK / XAPK / APKS"), marginParams(24))
-        val clientCard = card()
-        clientCard.addView(label("Pilih aplikasi apa pun dari penyimpanan HP teknisi (game, WhatsApp, media sosial, aplikasi kerja, dan lainnya). Mendukung pemilihan satu atau beberapa file APK, XAPK, dan APKS untuk dikirim melalui menu berbagi Android."))
-        clientCard.addView(actionButton("PILIH APLIKASI & KIRIM KE HP PELANGGAN", accent, bg) {
-            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            }
-            startActivityForResult(pick, clientApkPickerCode)
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(12) })
-        clientCard.addView(label("Transfer memakai Sharesheet Android (misalnya Quick Share atau Bluetooth jika tersedia). APK dapat dibuka di HP pelanggan untuk instalasi dengan persetujuan pemilik. XAPK/APKS dikirim sebagai arsip; pemasangannya memerlukan installer yang mendukung format tersebut. AST belum mengekstrak atau memasang XAPK/APKS secara otomatis."))
-        clientCard.addView(label("Untuk melepas AST Client, pelanggan membuka aplikasi Client lalu menyetujui dialog penghapusan Android. Teknisi tidak dapat menghapus aplikasi diam-diam."))
-        root.addView(clientCard, marginParams(10))
+        root.addView(sectionTitle("PUSAT DIAGNOSIS KERUSAKAN ANDROID"), marginParams(24))
+        val repairCard = card()
+        repairCard.addView(label("Pilih gejala untuk melihat urutan pemeriksaan awal. Hasil diagnosis tetap perlu dikonfirmasi dengan pengukuran teknisi."))
+        repairCard.addView(label("HP MATI TOTAL / TIDAK MERESPONS"))
+        repairCard.addView(label("1. Periksa stopkontak, adaptor, dan kabel dengan perangkat lain yang diketahui normal.\n2. Periksa port pengisian dari kotoran, korosi, atau pin rusak; jangan mengorek dengan benda logam.\n3. Diamkan pengisian 20–30 menit dengan pengisi daya yang sesuai, lalu coba paksa mulai ulang sesuai merek/model.\n4. Periksa tanda panas berlebih, baterai menggembung, cairan, atau kerusakan fisik. Hentikan pengisian bila ada tanda bahaya.\n5. Jika tetap mati, teknisi perlu mengukur tegangan baterai, jalur pengisian, tombol daya, dan konsumsi arus dengan alat servis."))
+        repairCard.addView(label("BOOTLOOP / BERHENTI DI LOGO"))
+        repairCard.addView(label("1. Catat merek, model, dan kapan bootloop mulai terjadi.\n2. Lepas aksesori USB/SD, lalu coba restart paksa sesuai petunjuk produsen.\n3. Jika dapat masuk Safe Mode atau Recovery, prioritaskan pemeriksaan tanpa menghapus data.\n4. Periksa kemungkinan tombol volume/power macet, baterai lemah, penyimpanan bermasalah, atau pembaruan gagal.\n5. Factory reset atau flashing dapat menghapus data. Pastikan persetujuan pemilik dan cadangan data sebelum tindakan tersebut."))
+        repairCard.addView(label("TERDETEKSI USB TETAPI TIDAK TERBACA"))
+        repairCard.addView(label("Gunakan kabel data, bukan kabel pengisian saja. Buka kunci HP, pilih mode transfer file bila tersedia, dan periksa port serta konektor. Sebagian perangkat mati total atau terkunci tidak akan mengekspos antarmuka USB ke Android teknisi."))
+        repairCard.addView(actionButton("BUKA PANDUAN ADB / FASTBOOT RESMI", accent, bg) {
+            openOfficialPage("https://developer.android.com/tools/releases/platform-tools")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(12) })
+        repairCard.addView(actionButton("BUKA ANDROID FLASH TOOL RESMI", panel, Color.WHITE) {
+            openOfficialPage("https://flash.android.com/")
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(8) })
+        repairCard.addView(label("ADB/Fastboot dan flashing firmware lanjutan umumnya memerlukan komputer, driver, firmware yang tepat, serta perangkat yang mendukung mode tersebut. Jangan melakukan unlock bootloader atau reset jika data pemilik harus dipertahankan."))
+        root.addView(repairCard, marginParams(10))
 
         root.addView(sectionTitle("FOLDER DATA TEKNISI • OFFLINE"), marginParams(24))
         val dataCard = card()
@@ -375,50 +377,6 @@ class MainActivity : Activity() {
     private fun actionButton(value: String, color: Int, textColor: Int, action: () -> Unit) = Button(this).apply { text = value; textSize = 11f; typeface = Typeface.DEFAULT_BOLD; setTextColor(textColor); setBackgroundColor(color); isAllCaps = false; setOnClickListener { action() } }
     private fun marginParams(top: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = top }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
-
-    @Deprecated("Deprecated in Android API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != clientApkPickerCode || resultCode != RESULT_OK || data == null) return
-        try {
-            val uris = mutableListOf<android.net.Uri>()
-            data.clipData?.let { clip ->
-                for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { uris.add(it) }
-            }
-            data.data?.let { if (uris.isEmpty()) uris.add(it) }
-            val accepted = uris.distinct().filter { uri ->
-                val name = queryDisplayName(uri).lowercase(java.util.Locale.ROOT)
-                name.endsWith(".apk") || name.endsWith(".xapk") || name.endsWith(".apks")
-            }
-            if (accepted.isEmpty()) {
-                Toast.makeText(this, "Pilih file berakhiran .apk, .xapk, atau .apks.", Toast.LENGTH_LONG).show()
-                return
-            }
-            val send = if (accepted.size == 1) {
-                Intent(Intent.ACTION_SEND).apply {
-                    type = "*/*"
-                    putExtra(Intent.EXTRA_STREAM, accepted.first())
-                }
-            } else {
-                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = "*/*"
-                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(accepted))
-                }
-            }.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(send, "Kirim aplikasi ke HP pelanggan"))
-            addLog("${accepted.size} file aplikasi dipilih untuk dibagikan. Instalasi tetap dikonfirmasi pada HP pelanggan.")
-        } catch (e: Exception) {
-            Toast.makeText(this, "Tidak dapat membagikan file: ${e.message}", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun queryDisplayName(uri: android.net.Uri): String {
-        var name = uri.lastPathSegment ?: "file"
-        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) name = cursor.getString(0) ?: name
-        }
-        return name
-    }
 
     override fun onResume() { super.onResume(); if (::usbManager.isInitialized && ::deviceContainer.isInitialized) renderDevices() }
     override fun onDestroy() { if (receiverRegistered) try { unregisterReceiver(usbReceiver) } catch (_: Exception) {}; super.onDestroy() }
