@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         showUsb()
     }
 
-    private fun showDeveloperTests() {    private fun showDeveloperTests() {
+    private fun showDeveloperTests() {
         base("Pengujian aplikasi")
         DeveloperTestModule.addTo(content, this)
     }
@@ -136,7 +136,7 @@ class MainActivity : Activity() {
         content.addView(label("HASIL DIAGNOSTIK KOMPONEN: Belum ada hasil uji komponen. Pemeriksaan layar, kamera, mikrofon, speaker, baterai, dan kerusakan jalur mesin memerlukan dukungan protokol/perangkat uji yang sesuai. Aplikasi tidak akan menandai komponen rusak hanya dari VID/PID."), margin(8))
     }
 
-    private fun requestUsb(d: UsbDevice)    private fun requestUsb(d: UsbDevice) {
+    private fun requestUsb(d: UsbDevice) {
         if (usb.hasPermission(d)) { toast("Izin sudah diberikan."); return }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         val pi = PendingIntent.getBroadcast(this, d.deviceId, Intent(usbPermission).setPackage(packageName), flags)
